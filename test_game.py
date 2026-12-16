@@ -1,74 +1,72 @@
-"""Browser checks for the two-player challenge and both drafting modes."""
+"""End-to-end Chromium checks: python test_game.py [site URL]."""
 from playwright.sync_api import sync_playwright
-import os
+from urllib.parse import urlsplit, urlunsplit, urlencode, parse_qs
 import sys
 
 base = sys.argv[1] if len(sys.argv) > 1 else 'http://localhost:8751/'
 
+def url(**q):
+    u = urlsplit(base)
+    return urlunsplit((u.scheme, u.netloc, u.path, urlencode(dict(edition='matchroom', **q)), ''))
 
-def copied(page):
+def setrule(page, k, v):
+    page.locator(f'[data-setting="{k}"][data-value="{v}"]').click()
+
+def value(page, k):
+    return page.locator(f'[data-setting="{k}"][aria-pressed="true"]').get_attribute('data-value')
+
+def share(page):
+    page.locator('#copy-link').click()
     page.wait_for_function("document.querySelector('.copy-fallback') || document.querySelector('#toast').textContent.includes('copied')")
-    fallback = page.locator('.copy-fallback')
-    return fallback.input_value() if fallback.count() else page.evaluate('navigator.clipboard.readText()')
+    if page.locator('.copy-fallback').count():
+        return page.locator('.copy-fallback').input_value()
+    return page.evaluate('navigator.clipboard.readText()')
 
-
-def play(page, mode='squad', reroll=False, hidden=False):
-    page.locator('#start').click()
+def play(page, mode='squad', blind=False, reroll=False, start=True, seeded=False):
+    if start:
+        page.locator('#start').click()
     assert page.locator('.slot').count() == 11
-    assert not page.locator('#hide-ratings').is_checked()
-    if hidden:
-        page.locator('#hide-ratings').check()
-        assert page.locator('#sort option[value=rating]').is_disabled()
-    draws = []
+    history = []
     for i in range(11):
         if mode == 'slot':
             assert page.locator('#spin').is_disabled()
             page.locator('.slot:not(:disabled)').first.click()
         page.locator('#spin').click()
         opts = page.locator('.option')
-        opts.first.wait_for()
+        opts.first.wait_for(timeout=3000)
         if reroll and i == 0:
             before = (page.locator('#club').inner_text(), page.locator('#season').inner_text())
             page.locator('#reroll').click()
             opts.first.wait_for()
             assert before != (page.locator('#club').inner_text(), page.locator('#season').inner_text())
             assert page.locator('#reroll').is_hidden()
-        draws.append((page.locator('#club').inner_text(), page.locator('#season').inner_text()))
+        history.append((page.locator('#club-meta').inner_text(),page.locator('#club').inner_text(),page.locator('#season').inner_text()))
         badges = page.locator('.option .rating')
-        assert badges.count() == (0 if hidden else opts.count())
-        picked_rating = None if hidden else opts.first.locator('.rating').inner_text()
-        if not hidden and i == 0:
+        assert badges.count() == (0 if blind else opts.count())
+        if i == 0 and not blind and not seeded:
             page.select_option('#sort', 'rating')
-            values = list(map(int, badges.all_text_contents()))
-            assert values == sorted(values, reverse=True)
-            page.locator('#hide-ratings').check()
-            assert badges.count() == 0 and page.locator('#sort').input_value() == 'position'
-            page.locator('#hide-ratings').uncheck()
-            assert opts.first.locator('.rating').inner_text() == picked_rating
-        picked_name = opts.first.locator('strong').inner_text()
+            ratings = list(map(int, badges.all_text_contents()))
+            assert ratings == sorted(ratings, reverse=True)
+        if blind:
+            assert page.locator('#sort option[value=rating]').is_disabled()
         opts.first.click()
         if mode == 'squad':
-            assert page.locator('#counter').inner_text() == f'{i} / 11'
             page.locator('.slot:not(:disabled)').first.click()
-        assert page.locator('#counter').inner_text() == f'{i + 1} / 11'
-        assert page.locator('.slot.filled .rating').count() == (0 if hidden else i + 1)
-        if picked_rating is not None:
-            assert page.locator('.slot.filled').filter(has=page.get_by_text(picked_name,exact=True)).locator('.rating').inner_text() == picked_rating
-    if hidden:
-        page.locator('#hide-ratings').uncheck()
-        assert page.locator('.slot.filled .rating').count() == 11
-        page.locator('#hide-ratings').check()
+        assert page.locator('#counter').inner_text() == f'{i+1} / 11'
+        assert page.locator('.slot.filled .rating').count() == (0 if blind else i+1)
     assert len(set(page.locator('.slot.filled strong').all_text_contents())) == 11
     page.locator('#sim').click()
+    return history
+
+def verify_table(page, teams=20):
     assert page.locator('#fixtures li').count() == 38
-    assert page.locator('tbody tr').count() == 20
+    assert page.locator('tbody tr').count() == teams
     assert page.locator('tbody tr.your-xi').count() == 1
     assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
     for row in page.locator('tbody tr').all():
-        w, d, l, _, pts = map(int, row.locator('td').all_text_contents()[2:])
-        assert w + d + l == 38 and w * 3 + d == pts
-    return draws, page.locator('#fixtures li').all_text_contents(), page.locator('#scorebox strong').all_text_contents()
-
+        w,d,l,_,pts = map(int, row.locator('td').all_text_contents()[2:])
+        assert w+d+l == 38 and w*3+d == pts
+    return page.locator('#fixtures li').all_text_contents()
 
 with sync_playwright() as p:
     browser = p.chromium.launch(args=['--no-sandbox'])
@@ -77,40 +75,82 @@ with sync_playwright() as p:
     errors=[]
     for page in (desk,phone):
         page.on('pageerror',lambda e:errors.append(str(e)))
-    desk.goto(base,wait_until='load')
-    assert desk.locator('.chip').count() == 12
-    assert desk.locator('#formation option').count() == 6
-    desk.locator('[data-league=ENG-CH]').click()
-    assert '11 leagues' in desk.locator('#pool-stats').inner_text()
-    desk.select_option('#formation','4-2-3-1')
-    desk.locator('#copy-link').click()
-    link=copied(desk)
-    assert 'v=2' in link and 'shape=4-2-3-1' in link
-    phone.goto(link,wait_until='load')
-    assert phone.locator('#challenge-banner').is_visible()
-    assert phone.locator('#formation').input_value() == '4-2-3-1'
-    assert phone.locator('#formation').is_disabled()
-    assert phone.locator('[data-league=ENG-CH]').get_attribute('aria-pressed') == 'false'
-    a=play(desk,reroll=True)
-    b=play(phone,reroll=True,hidden=True)
-    assert a == b, (a,b)
-    phone.locator('#copy-score').tap()
-    phone.wait_for_function("document.querySelector('#toast').textContent.length > 0")
-    phone.locator('#reset').tap()
-    assert phone.locator('#setup').is_visible() and phone.locator('#challenge-banner').is_hidden()
-    phone.select_option('#mode','slot')
-    phone.select_option('#difficulty','hard')
-    phone.select_option('#formation','5-3-2')
-    play(phone,mode='slot')
-    phone.goto(base+'?v=1&seed=123&pool=fff&shape=3-5-2',wait_until='load')
-    assert 'Older mate challenge' in phone.locator('#challenge-banner').inner_text()
-    phone.locator('#start').click()
-    assert phone.locator('#pitch .row').nth(1).locator('.slot').count() == 5
-    if os.getenv('XI_SCREENSHOTS'):
-        desk.locator('#reset').click()
-        desk.screenshot(path='/tmp/xi-setup.png')
-        desk.locator('#start').click();desk.locator('#spin').click()
-        desk.locator('.option').first.wait_for();desk.screenshot(path='/tmp/xi-draft.png')
-        phone.locator('#spin').click();phone.locator('.option').first.wait_for();phone.screenshot(path='/tmp/xi-phone.png',full_page=True)
-    assert not errors, errors
-    print('Passed: desktop and mobile layout, 12 leagues, 6 formations, both draft modes, rating badges, rating sorting and hidden ratings across matching challenges, reroll, 33 picks, full 38-match seasons and 20-team tables, identical seeded challenge across devices, copy/reset, and older links.')
+        page.goto(url(),wait_until='load')
+        assert page.locator('.chip').count() == 12
+        assert page.locator('[data-formation]').count() == 12
+        page.locator('#how-button').click()
+        assert page.locator('#how').get_attribute('open') is not None
+        page.locator('#play').click()
+        assert page.locator('#setup').evaluate('(e) => e===document.activeElement')
+        for difficulty,rr,shown in [('easy','3','1'),('hard','0','0'),('normal','1','1')]:
+            setrule(page,'difficulty',difficulty)
+            assert (value(page,'rerolls'),value(page,'show')) == (rr,shown)
+        page.select_option('#league-pick','ENG-PL')
+        assert '1 league selected' in page.locator('#pool-stats').inner_text()
+        page.locator('#eras button',has_text='Modern').click()
+        assert '2023/24 → 2025/26' in page.locator('#era-summary').inner_text()
+        page.locator('#era-from').focus()
+        page.keyboard.press('ArrowRight')
+        assert '2024/25 → 2025/26' in page.locator('#era-summary').inner_text()
+        setrule(page,'mode','slot')
+        history=play(page,'slot',reroll=True)
+        assert all(c=='Premier League' and '2024/25'<=y<='2025/26' for c,_,y in history)
+        verify_table(page)
+    desk.goto(url(),wait_until='load')
+    forms=desk.locator('[data-formation]').all_text_contents()
+    for i,form in enumerate(forms):
+        page=desk if i%2==0 else phone
+        page.goto(url(),wait_until='load');page.locator(f'[data-formation="{form}"]').click()
+        assert page.locator('#formation-preview .pos').count()==11
+        assert page.locator('#shape-description').inner_text()
+        play(page);verify_table(page)
+    print('12 formations filled and simulated on alternating desktop/mobile; both draft modes checked on both sizes',flush=True)
+    desk.goto(url());setrule(desk,'rating','prime');setrule(desk,'title','chill');setrule(desk,'seats','3');setrule(desk,'style','snake');
+    desk.locator('#advanced summary').click()
+    for k in ('manager','january','europe'):setrule(desk,k,'1')
+    link=share(desk); q=parse_qs(urlsplit(link).query)
+    assert all(q[k]==[v] for k,v in {'v':'3','rating':'prime','title':'chill','seats':'3','style':'snake','manager':'1','january':'1','europe':'1'}.items())
+    outcomes=[]
+    blind_link=link.replace('show=1','show=0')
+    for page,shown,variant in ((desk,True,link),(phone,False,blind_link)):
+        page.goto(variant);assert page.locator('#challenge-banner').is_visible()
+        assert page.locator('[data-setting=rating][data-value=prime]').is_disabled()
+        draws=play(page,blind=not shown,seeded=True)
+        assert 'CPU' in page.locator('#cpu-log').inner_text()
+        page.get_by_role('button',name='Attack-first').click()
+        assert '19 matches' in page.locator('#stage-copy').inner_text()
+        page.get_by_role('button',name='Gamble on attack').click()
+        assert 'remaining 19 games' in page.locator('#stage-copy').inner_text()
+        page.get_by_role('button',name='Finish season').click()
+        matches=verify_table(page,3)
+        page.get_by_role('button',name='Play the knockouts').click()
+        cup=page.locator('#cup li').all_text_contents(); assert 1<=len(cup)<=3
+        outcomes.append((draws,matches,cup))
+    assert outcomes[0]==outcomes[1], 'Blind mode changed the simulation'
+    for page in (desk,phone):
+        page.goto(url(v='3',seed='ab5ac',pool='fff',shape='4-3-3',mode='squad',variant='club'))
+        hist=play(page);verify_table(page)
+        assert len({c for _,c,_ in hist})==1 and len({y for _,_,y in hist})>=2
+    desk.goto(url(v='2',seed='74',pool='fff',shape='4-3-3',mode='squad',rules='normal'))
+    assert desk.locator('#challenge-banner').is_visible()
+    desk.goto(url(v='3',seed='74',pool='fff',shape='4-3-3',mode='slot',manager='1',january='1'))
+    play(desk,'slot');desk.get_by_role('button',name='Defence-first').click();desk.get_by_role('button',name='Keep the squad').click();verify_table(desk)
+    def day(page,day):
+        page.clock.set_fixed_time(f'{day}T12:00:00')
+        page.goto(url(),wait_until='load')
+        return page.locator('#today').inner_text()
+    for page in (desk,phone):
+        assert '0 of 1' in day(page,'2026-12-16')
+        page.locator('#daily').click()
+        assert 'Daily Challenge · 2026-12-16' in page.locator('#challenge-banner').inner_text()
+    daily_a=share(desk)
+    daily_b=share(phone)
+    assert daily_a==daily_b and 'daily=2026-12-16' in daily_a
+    play(desk,start=False);verify_table(desk)
+    assert '1 of 1' in day(desk,'2026-12-16')
+    assert '0 of 1' in day(phone,'2026-12-16')
+    assert '0 of 1' in day(desk,'2026-12-17')
+    desk.locator('#daily').click()
+    assert parse_qs(urlsplit(share(desk)).query)['seed']!=parse_qs(urlsplit(daily_a).query)['seed']
+    assert not errors,errors
+    print('Challenge sharing, Snake CPU, Prime / Blind parity, club and league scoping, season stages, daily date and device persistence passed',flush=True)

@@ -18,4 +18,12 @@ for(let seed=0;seed<250;seed++){
   assert(high.games[i].ga<=low.games[i].ga);
  }
 }
+for(let n=2;n<=20;n++){
+ const baseline=simulate(10,{attack:1,defence:1},{seats:n}), j=simulate(10,{attack:1,defence:1},{seats:n,january:{attack:.25}});
+ assert.equal(baseline.games.length,38);
+ assert.equal(baseline.games.filter(g=>g.home).length,19);
+ assert.deepEqual(baseline.games.slice(0,19),j.games.slice(0,19));
+ assert(baseline.table.every(t=>t.w+t.drew+t.l===38));
+ assert.equal(baseline.table.reduce((s,t)=>s+t.gf-t.ga,0),0);
+}
 console.log('250 fixture seeds passed round-robin, deterministic replay and scoring invariants');
