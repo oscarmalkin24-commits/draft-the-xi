@@ -23,7 +23,7 @@ def play(page, swap):
         assert [pitch.nth(i).locator('.name').inner_text() for i in (1,10)]==name[::-1]
         assert int(rating.inner_text())<original-4
         for i in (1,10):expect(pitch.nth(i).locator('.slot-fit')).to_contain_text('OOP')
-    page.click('#watch-season');expect(page.locator('#swap-positions')).to_be_hidden()
+    page.click('#watch-season');page.locator('#stage-actions').get_by_role('button',name='Watch the season →').click();expect(page.locator('#swap-positions')).to_be_hidden()
     for i in range(38):page.click('#watch-next')
     assert page.locator('#fixtures li').count()==38
     assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')

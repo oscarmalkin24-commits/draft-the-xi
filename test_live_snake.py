@@ -25,6 +25,14 @@ def choose(page, position_first=False, reroll=False):
         page.locator('#pitch .slot:not(:disabled)').first.click()
     return name
 
+def dismiss_splash(page):
+    for _ in range(6):
+        if not page.locator('#splash').is_visible(): return
+        btn=page.locator('#splash button',has_text='See the full season')
+        if btn.count() and btn.first.is_visible(): btn.first.click()
+        else: page.locator('#splash').click(position={'x':5,'y':5})
+    assert not page.locator('#splash').is_visible()
+
 def standings(page, where):
     return page.locator(f'{where} tbody').inner_text().replace(' (you)','')
 
@@ -78,14 +86,14 @@ with sync_playwright() as pw:
     h.click('#swap-positions');h.click('#pitch [data-slot="1"]');h.click('#pitch [data-slot="10"]')
     lineup[1],lineup[10]=lineup[10],lineup[1]
     expect(hostline).to_have_text('Host: '+', '.join(lineup))
-    h.click('#watch-season');text(h,'#watch-meta','Match 0 / 38')
+    h.click('#watch-season');h.locator('#stage-actions').get_by_role('button',name='Watch the season →').click();text(h,'#watch-meta','Match 0 / 38')
     h.select_option('#watch-speed','4');h.click('#watch-toggle')
     expect(h.locator('#watch-score')).not_to_have_text('Kick-off awaits')
     h.click('#watch-toggle');expect(h.locator('#watch-toggle')).to_have_text('Play')
     y=h.locator('#watch-table .your-xi td').last.inner_text()
     text(g,'#live-results','still in play');assert g.locator('#live-table .your-xi').count()==0
     expect(g.locator('#live-table tr').filter(has_text='Host').locator('td').last).to_have_text(y)
-    g.click('#sim');text(g,'#live-results','still in play')
+    g.click('#sim');g.get_by_role('button',name='Simulate season →').click();text(g,'#live-results','still in play')
     for _ in range(2):h.click('#watch-next')
     h.click('#watch-skip');text(g,'#live-results','Full time');text(h,'#live-results','Full time')
     assert standings(h,'#live-table')==standings(g,'#live-table')
@@ -98,13 +106,18 @@ with sync_playwright() as pw:
     for watch,p in [(True,h),(False,g)]:
         p.goto(seed);p.click('#start')
         for _ in range(11):choose(p)
-        p.click('#watch-season' if watch else '#sim');p.get_by_role('button',name='Attack-first').click()
+        p.click('#watch-season' if watch else '#sim')
+        p.get_by_role('button',name='Spin for two gaffers').click();p.locator('.gaffer-card').first.click()
+        p.get_by_role('button',name=re.compile('^Continue with')).click()
+        p.locator('#stage-actions').get_by_role('button',name='Watch the season →' if watch else 'Simulate season →').click()
         if watch:
             for i in range(1,20):p.click('#watch-next')
-        p.get_by_role('button',name='Gamble on attack').click();p.get_by_role('button',name='Finish season').click()
+        p.get_by_role('button',name='Enter the transfer market').click();p.get_by_role('button',name='Spin for a signing').click()
+        p.get_by_role('button',name='Continue the season').click()
         if watch:
             text(p,'#watch-meta','Match 19 / 38')
             for i in range(20,39):p.click('#watch-next')
+        dismiss_splash(p)
         finals.append((standings(p,'#league-table'),p.locator('#fixtures').inner_text()))
     assert finals[0]==finals[1]
     assert not errors,errors

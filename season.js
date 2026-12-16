@@ -34,7 +34,10 @@ function simulate(seed,ratings,options={}){
   const bonusA=second?(options.january?.attack||0):0, bonusD=second?(options.january?.defence||0):0;
   const x=poisson(1.49+home.a+(h===0?bonusA:0)-.78*(away.d+(a===0?bonusD:0)),rng),y=poisson(1.18+away.a+(a===0?bonusA:0)-.78*(home.d+(h===0?bonusD:0)),rngAway);
   tally(home,x,y);tally(away,y,x);
-  if(ourFixture){const isHome=h===0;const gf=isHome?x:y,ga=isHome?y:x;games.push({round:games.length+1,opponent:isHome?away.name:home.name,home:isHome,gf,ga,result:gf>ga?'W':gf===ga?'D':'L'});if(frames&&(options.watch===true||games.length===options.watch))frames[games.length-1]=orderTable().map(t=>({...t}));}
+  if(ourFixture){const isHome=h===0;const gf=isHome?x:y,ga=isHome?y:x;games.push({round:games.length+1,opponent:isHome?away.name:home.name,home:isHome,gf,ga,result:gf>ga?'W':gf===ga?'D':'L'});
+   // Scorers come from their own seeded stream so match scores never shift.
+   if(options.scorers&&gf>0){const halves=Array.isArray(options.scorers)?null:options.scorers;const list=((halves?games.length<=19?halves.first:halves.second:options.scorers)||[]).filter(w=>w.w>0);if(list.length){const srng=random((seed^Math.imul(games.length,0x9e3779b9)^0x51ab3d7d)>>>0);const pick=key=>{let total=list.reduce((sum,w)=>sum+(w[key]||0),0),r=srng()*total;for(const w of list){r-=w[key]||0;if(r<=0)return w;}return list.at(-1);};const events=[];for(let i=0;i<gf;i++){const scorer=pick('w');const assist=srng()<.72?pick('a'):null;events.push({name:scorer.name,minute:1+Math.floor(srng()*90),assist:assist&&assist.name!==scorer.name?assist.name:null});}games.at(-1).scorers=events.sort((a,b)=>a.minute-b.minute);}}
+   if(frames&&(options.watch===true||games.length===options.watch))frames[games.length-1]=orderTable().map(t=>({...t}));}
  }
  const table=orderTable();if(options.watch===true||options.watch===38)frames[37]=table;
  return {team:teams[0],rank:table.findIndex(t=>t.id===0)+1,table,games,frames};

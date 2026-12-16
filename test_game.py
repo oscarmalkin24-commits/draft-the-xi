@@ -2,6 +2,7 @@
 from playwright.sync_api import sync_playwright
 from urllib.parse import urlsplit, urlunsplit, urlencode, parse_qs
 import sys
+import re
 
 base = sys.argv[1] if len(sys.argv) > 1 else 'http://localhost:8751/'
 
@@ -62,9 +63,30 @@ def play(page, mode='squad', blind=False, reroll=False, start=True, seeded=False
     assert len(set(page.locator('.slot.filled strong').all_text_contents())) == 11
     assert page.locator('#squad-strength').is_hidden() == blind
     page.locator('#watch-season' if watch else '#sim').click()
+    page.locator('#stage-actions button').first.wait_for(timeout=5000)
+    if page.locator('#stage-title').inner_text() == 'Your XI is in':
+        page.locator('#stage-actions button').first.click()
     return history
 
+def dismiss_splash(page):
+    for _ in range(6):
+        if not page.locator('#splash').is_visible():
+            return
+        btn = page.locator('#splash button', has_text='See the full season')
+        if btn.count() and btn.first.is_visible():
+            btn.first.click()
+        else:
+            page.locator('#splash').click(position={'x': 5, 'y': 5})
+    assert not page.locator('#splash').is_visible()
+
+def appoint(page):
+    page.get_by_role('button', name='Spin for two gaffers').click()
+    page.locator('.gaffer-card').first.click()
+    page.get_by_role('button', name=re.compile('^Continue with')).click()
+    page.get_by_role('button', name='Simulate season →').click()
+
 def verify_table(page, teams=20):
+    dismiss_splash(page)
     assert page.locator('#fixtures li').count() == 38
     assert page.locator('#league-table tbody tr').count() == teams
     assert page.locator('#league-table tbody tr.your-xi').count() == 1
@@ -103,18 +125,18 @@ with sync_playwright() as p:
         page.select_option('#league-pick','ENG-PL')
         assert '1 league selected' in page.locator('#pool-stats').inner_text()
         page.locator('#eras button',has_text='Modern').click()
-        assert '2023/24 → 2025/26' in page.locator('#era-summary').inner_text()
+        assert '2016/17 → 2025/26' in page.locator('#era-summary').inner_text()
         page.locator('#era-from').focus()
         page.keyboard.press('ArrowRight')
-        assert '2024/25 → 2025/26' in page.locator('#era-summary').inner_text()
+        assert '2017/18 → 2025/26' in page.locator('#era-summary').inner_text()
         setrule(page,'mode','slot')
         history=play(page,'slot',reroll=True)
-        assert all(c=='Premier League' and '2024/25'<=y<='2025/26' for c,_,y in history)
+        assert all(c=='Premier League' and '2017/18'<=y<='2025/26' for c,_,y in history)
         verify_table(page)
     for page in (desk,phone):
         page.goto(url(v='3',seed='47',pool='fff',shape='4-3-3',mode='squad'))
         play(page,inline=True,watch=True)
-        assert page.locator('#watch-summary strong').all_text_contents() == ['0']*5
+        assert page.locator('#watch-summary strong').all_text_contents() == ['0','0','0','0','0 · 0 · 0']
         for week in range(1,39):
             page.locator('#watch-next').click()
             if week<38:
@@ -144,11 +166,13 @@ with sync_playwright() as p:
         assert page.locator('[data-setting=rating][data-value=prime]').is_disabled()
         draws=play(page,blind=not shown,seeded=True)
         assert 'CPU' in page.locator('#cpu-log').inner_text()
-        page.get_by_role('button',name='Attack-first').click()
+        appoint(page)
         assert '19 matches' in page.locator('#stage-copy').inner_text()
-        page.get_by_role('button',name='Gamble on attack').click()
-        assert 'remaining 19 games' in page.locator('#stage-copy').inner_text()
-        page.get_by_role('button',name='Finish season').click()
+        page.get_by_role('button',name='Enter the transfer market').click()
+        page.get_by_role('button',name='Spin for a signing').click()
+        page.get_by_role('button',name='Continue the season').wait_for(timeout=5000)
+        assert 'DONE DEAL' in page.locator('#stage-extra').inner_text()
+        page.get_by_role('button',name='Continue the season').click()
         matches=verify_table(page,3)
         page.get_by_role('button',name='Play the knockouts').click()
         cup=page.locator('#cup li').all_text_contents(); assert 1<=len(cup)<=3
@@ -163,7 +187,7 @@ with sync_playwright() as p:
     assert desk.locator('#league-pick').input_value()=='saved'
     assert 'All 12 leagues (saved challenge)' in desk.locator('#league-pick').inner_text()
     desk.goto(url(v='3',seed='74',pool='fff',shape='4-3-3',mode='slot',manager='1',january='1'))
-    play(desk,'slot');desk.get_by_role('button',name='Defence-first').click();desk.get_by_role('button',name='Keep the squad').click();verify_table(desk)
+    play(desk,'slot');appoint(desk);desk.get_by_role('button',name='Stick with your XI').click();verify_table(desk)
     def day(page,day):
         page.clock.set_fixed_time(f'{day}T12:00:00')
         page.goto(url(),wait_until='load')

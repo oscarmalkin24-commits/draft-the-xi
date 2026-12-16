@@ -32,6 +32,14 @@ def pick(page, index=0):
     page.locator('#pitch .slot:not(:disabled)').first.click()
     return page.locator('#pitch .slot.filled strong').all_text_contents()
 
+def dismiss_splash(page):
+    for _ in range(6):
+        if not page.locator('#splash').is_visible(): return
+        btn=page.locator('#splash button',has_text='See the full season')
+        if btn.count() and btn.first.is_visible(): btn.first.click()
+        else: page.locator('#splash').click(position={'x':5,'y':5})
+    assert not page.locator('#splash').is_visible()
+
 def comparison(page):
     return [[value.replace(' (you)','') for value in row.locator('td').all_text_contents()]
             for row in page.locator('#live-table tbody tr').all()]
@@ -69,9 +77,12 @@ with sync_playwright() as p:
     mp=pick(m,1);await_text(h,'[data-manager="Manager 2"]','1/11');await_text(h,'[data-manager="Manager 2"]',mp[0]);
     for i in range(10): pick(h,i%2);pick(m,(i+1)%2)
     await_text(h,'[data-manager="Manager 2"]','11/11');await_text(m,'[data-manager="Host"]','11/11');
-    click(h,'#sim');click(m,'#sim');await_text(h,'#live-results','Full time');await_text(m,'#live-results','Full time')
+    click(h,'#sim');click(m,'#sim')
+    h.get_by_role('button',name='Simulate season →').click();m.get_by_role('button',name='Simulate season →').click()
+    await_text(h,'#live-results','Full time');await_text(m,'#live-results','Full time')
     expect(h.locator('#live-table tbody tr')).to_have_count(3);assert comparison(h)==comparison(m)
     for page,name in ((h,'Host'),(m,'Manager 2')):
+        dismiss_splash(page)
         expected=page.locator('#scorebox strong').first.inner_text()
         assert next(r[-1] for r in comparison(page) if r[0]==name)==expected
         assert page.locator('#fixtures li').count()==38
