@@ -56,6 +56,7 @@ with sync_playwright() as p:
     friend.goto(invite);await_text(friend,'#live-players','Manager 3 (you)');await_text(h,'#live-count','4 / 4')
     click(friend,'#live-exit');await_text(h,'#live-count','3 / 4');friend.close();assert not errors,errors
     click(h,'#live-settings');click(h,'#setup [data-setting="rating"][data-value="prime"]');await_text(m,'#live-rules','Prime OVR')
+    click(h,'#setup #leagues .chip[data-league="ESP-LL"]');await_text(m,'#live-rules','La Liga')
     click(h,'#live-settings');await_text(h,'#live-players','Not ready');assert h.locator('#live-start').is_disabled()
     if len(sys.argv)>2:
         h.evaluate('window.scrollTo(0,0)');m.evaluate('window.scrollTo(0,0)')
@@ -75,7 +76,7 @@ with sync_playwright() as p:
         assert next(r[-1] for r in comparison(page) if r[0]==name)==expected
         assert page.locator('#fixtures li').count()==38
     click(m,'#live-exit');await_text(h,'[data-manager="Manager 2"]','Disconnected');m.close()
-    print('Live broker: room code (desktop → iPhone viewport), invite URL (third independent context), formation and Prime rules synced, readiness, CPU, two complete 11-pick drafts, matching live table, 38 fixtures each, disconnect shown.')
+    print('Live broker: room code (desktop → iPhone viewport), invite URL (third independent context), formation, Prime and single-league rules synced, readiness, CPU, two complete 11-pick drafts, matching live table, 38 fixtures each, disconnect shown.')
     external=browser.new_context(reduced_motion='reduce', permissions=['clipboard-read','clipboard-write']).new_page()
     external.route('**/vendor/peerjs-*.js',lambda route: route.abort())
     room(external);click(external,'#live-create');await_text(external,'#live-status','couldn’t load')

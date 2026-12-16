@@ -11,7 +11,7 @@ Club form is computed from results in the same release (including results from [
 
 ## Matchroom rules
 
-- Choose from 12 formations and a custom season range. Era shortcuts only cover years present in the dataset. Position First matches broad groups: goalkeeper, defender, midfielder and forward.
+- Pick one of the 12 leagues (Premier League by default); spins only come from that league. Choose from 12 formations and a custom season range. Era shortcuts only cover years present in the dataset. Position First matches broad groups: goalkeeper, defender, midfielder and forward.
 - Prime OVR is the highest estimated score for a player identity in the full snapshot dataset, even if that season is outside the selected draft range. It is not an assessment of their actual career peak.
 - Solo Snake is against 1–9 CPU drafters. CPUs take their own club draws and reserve players from the same pool. Your pick position alternates first/last. In Classic, opponents are fictional simulator teams. If the pool is too narrow, CPU teams can pass and a draft can run out of eligible players.
 - One-Club is Classic only. The first signing fixes a club that has at least two seasons and enough observed names by position group for the formation. The game prefers unused seasons but can revisit a squad to find a valid player. Snapshot gaps can prevent some drafts from finishing in a narrow pool.

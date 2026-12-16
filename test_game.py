@@ -91,6 +91,15 @@ with sync_playwright() as p:
         for difficulty,rr,shown in [('easy','3','1'),('hard','0','0'),('normal','1','1')]:
             setrule(page,'difficulty',difficulty)
             assert (value(page,'rerolls'),value(page,'show')) == (rr,shown)
+        assert page.locator('#all').count()==0
+        assert page.locator('#leagues .chip[aria-pressed="true"]').count()==1
+        assert page.locator('#leagues .chip[aria-pressed="true"]').get_attribute('data-league')=='ENG-PL'
+        assert page.locator('#league-pick').input_value()=='ENG-PL'
+        assert page.locator('#league-pick option[value="all"]').count()==0
+        page.locator('#leagues .chip[data-league="ESP-LL"]').click()
+        assert page.locator('#leagues .chip[aria-pressed="true"]').get_attribute('data-league')=='ESP-LL'
+        assert page.locator('#league-pick').input_value()=='ESP-LL'
+        assert '1 league selected' in page.locator('#pool-stats').inner_text()
         page.select_option('#league-pick','ENG-PL')
         assert '1 league selected' in page.locator('#pool-stats').inner_text()
         page.locator('#eras button',has_text='Modern').click()
@@ -151,6 +160,8 @@ with sync_playwright() as p:
         assert len({c for _,c,_ in hist})==1 and len({y for _,_,y in hist})>=2
     desk.goto(url(v='2',seed='74',pool='fff',shape='4-3-3',mode='squad',rules='normal'))
     assert desk.locator('#challenge-banner').is_visible()
+    assert desk.locator('#league-pick').input_value()=='saved'
+    assert 'All 12 leagues (saved challenge)' in desk.locator('#league-pick').inner_text()
     desk.goto(url(v='3',seed='74',pool='fff',shape='4-3-3',mode='slot',manager='1',january='1'))
     play(desk,'slot');desk.get_by_role('button',name='Defence-first').click();desk.get_by_role('button',name='Keep the squad').click();verify_table(desk)
     def day(page,day):

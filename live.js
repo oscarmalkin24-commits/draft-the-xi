@@ -156,7 +156,7 @@ function queueCPU(){
  cpuTimer=setTimeout(()=>{
   if(role!=='host'||model?.snake?.turn!==turn||(current.connected&&!current.cpu))return;
   const pick=game.snakeCPU(model.players,current,turn);
-  if(!pick){status('The chosen squad pool ran out of eligible players. Try a new room with more leagues or seasons.');return;}
+  if(!pick){status('The chosen squad pool ran out of eligible players. Try a new room with a wider era or another league.');return;}
   commitSnake(current,pick.slot,pick.key);
  },475);
 }
@@ -205,7 +205,7 @@ function startLocal(){
 function begin(){
  if(role!=='host'||model?.phase!=='lobby'||!eligibleStart())return;
  const fill=isSnake()?Array.from({length:model.capacity-model.players.length},(_,i)=>person(`auto-${i}`,i+1+model.players.filter(p=>p.cpu).length,myPlayer().formation,true)):[];
- if(!game.canDraft([...model.players,...fill].map(p=>p.formation),isSnake())){status('Not enough players for those formations. Try a wider era or more leagues in Edit draft rules.');return;}
+ if(!game.canDraft([...model.players,...fill].map(p=>p.formation),isSnake())){status('Not enough players for those formations. Try a wider era or another league in Edit draft rules.');return;}
  setEdit(false);if(isSnake()){
   for(const p of fill){let n=1;while(model.players.some(x=>x.name===`CPU ${n}`))n++;p.name=`CPU ${n}`;model.players.push(p);}
   model.snake={turn:0,club:null,slot:null,skip:[]};
