@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://oscarmalkin24-commits.github.io/draft-the-xi/sitemap.xml
