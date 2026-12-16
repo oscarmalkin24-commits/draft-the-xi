@@ -6,3 +6,13 @@ main{max-width:1170px;margin:0 auto;padding:1.3rem 1rem}.intro{text-align:center
 @media(max-width:780px){.room,.results-grid{grid-template-columns:minmax(0,1fr)}.squad{position:relative;top:auto}.pitch{aspect-ratio:1.3/1}.options{max-height:340px}.edition{display:none}.rivals{align-items:flex-start;flex-direction:column}.rivals button{width:100%}}
 @media(max-width:480px){main{padding:.9rem .65rem}.rules{grid-template-columns:1fr 1fr}.rules label:last-child{grid-column:1/-1}.start-line{align-items:stretch;flex-direction:column}.setup .section-head .quiet{font-size:.72rem;padding:.35rem .45rem}table{font-size:.72rem}.reel div{min-height:4.5rem}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+
+/* Compact OVR tags stay legible even in five-player pitch rows. */
+.rating-tools{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.35rem .75rem;color:var(--muted);font-size:.75rem;margin:.65rem 0 0}
+.rating-tools label{display:inline-flex;gap:.4rem;align-items:center;min-height:34px;cursor:pointer;color:#e1eddf}
+.rating-tools input{accent-color:var(--acid);margin:0;inline-size:1rem;block-size:1rem}
+.player-info,.shirt-label{display:inline-flex;align-items:center;gap:.4rem}
+.player-info{justify-content:flex-end;white-space:nowrap}
+.shirt-label{gap:.2rem}
+.rating{color:var(--acid);background:#263e22;border:1px solid #7b9954;border-radius:6px;padding:.2em .44em;font:800 .84rem/1.15 var(--mono);font-variant-numeric:tabular-nums}
+.rating-pitch{font-size:.69rem;padding:.09em .24em;border-radius:4px}

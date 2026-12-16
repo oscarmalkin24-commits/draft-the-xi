@@ -1,8 +1,11 @@
 'use strict';
 (() => {
 const $=id=>document.getElementById(id), data=window.DRAFT_DATA, engine=window.XISeason;
-if(!data||!engine){$('start').disabled=true;$('pool-stats').textContent='The game data didn’t load. Refresh to try again.';return;}
+if(!data||!engine||!window.XIRatings){$('start').disabled=true;$('pool-stats').textContent='The game data didn’t load. Refresh to try again.';return;}
 const {meta,clubs}=data, codes=Object.keys(meta.leagues), full=(1<<codes.length)-1;
+const playerRating=window.XIRatings.create(clubs);
+const badge=(rating,style='')=>{const badge=node('span',String(rating),`rating ${style}`);badge.title=`${rating} overall · game estimate`;badge.setAttribute('aria-label',`Overall rating ${rating}, game estimate`);return badge;};
+let ratingsVisible=true;
 const shapes={
  '4-3-3':[['LW','ST','RW'],['CM','CM','CM'],['LB','CB','CB','RB']],
  '4-4-2':[['ST','ST'],['LM','CM','CM','RM'],['LB','CB','CB','RB']],
@@ -57,9 +60,12 @@ function renderPitch(){
   const line=node('div',undefined,'row');
   for(const role of roles){
    const index=i++, pick=draft[index], g=group(role);const b=node('button',undefined,`slot ${g}${pick?' filled':''}`);b.type='button';b.dataset.slot=index;
-   b.append(node('span',role,'pos'));
+   const shirt=node('span',undefined,'shirt-label');shirt.append(node('span',role,'pos'));
+   if(pick&&ratingsVisible)shirt.append(badge(playerRating(pick.player,pick.club),'rating-pitch'));
+   b.append(shirt);
    if(pick){b.append(node('strong',pick.player[0],'name'));b.title=`${pick.player[0]} · ${clubName(pick.club)} ${pick.club[1]}`;}
-   b.setAttribute('aria-label',`${roleName[role]} slot ${index+1}${pick?`: ${pick.player[0]}`:''}`);
+   const pickLabel=pick?`: ${pick.player[0]}${ratingsVisible?`, overall rating ${playerRating(pick.player,pick.club)}`:''}`:'';
+   b.setAttribute('aria-label',`${roleName[role]} slot ${index+1}${pickLabel}`);
    b.setAttribute('aria-pressed',index===target);b.disabled=!!pick||busy||!(mode==='slot'&&!draw||mode==='squad'&&candidate&&candidate[1]===g);
    if(!b.disabled)b.title=`${candidate?'Place '+candidate[0]+' at':'Draft for'} ${roleName[role]}`;
    b.onclick=()=>{if(b.disabled)return;if(mode==='slot'){target=index;renderPitch();renderDraw();$('spin').focus();}else if(candidate){place(candidate,index);}};
@@ -84,10 +90,14 @@ function renderDraw(){
  hint.textContent=candidate?`Choose an open shirt for ${candidate[0]}.`:(mode==='slot'?`Pick a player for ${roleName[seats()[target]]}.`:'Select a player, then choose where they start.');
  const byName=(a,b)=>a[0].localeCompare(b[0],'en-GB');
  const order=['FW','MF','DF','GK'];
- const players=draw[5].filter(fits).sort($('sort').value==='name'?byName:(a,b)=>order.indexOf(a[1])-order.indexOf(b[1])||byName(a,b));
+ const sort=$('sort').value;
+ const players=draw[5].filter(fits).sort(sort==='name'?byName:sort==='rating'&&ratingsVisible?(a,b)=>playerRating(b,draw)-playerRating(a,draw)||byName(a,b):(a,b)=>order.indexOf(a[1])-order.indexOf(b[1])||byName(a,b));
  for(const player of players){
   const b=node('button',undefined,'option');b.type='button';b.setAttribute('aria-pressed',candidate===player);
-  b.append(node('span',player[1],`pos ${player[1]}`),node('strong',player[0]),node('span',candidate===player?'Selected':mode==='slot'?'Sign →':'Select →','action'));
+  const info=node('span',undefined,'player-info');
+  if(ratingsVisible)info.append(badge(playerRating(player,draw)));
+  info.append(node('span',candidate===player?'Selected':mode==='slot'?'Sign →':'Select →','action'));
+  b.append(node('span',player[1],`pos ${player[1]}`),node('strong',player[0]),info);
   b.onclick=()=>{
    if(!draw||!fits(player))return;
    if(mode==='slot'){place(player,target);return;}
@@ -121,16 +131,22 @@ function roll(isReroll){
 $('all').onclick=()=>{mask=full;renderSetup();};
 $('formation').onchange=e=>{shape=e.target.value;};$('mode').onchange=e=>{mode=e.target.value;};$('difficulty').onchange=e=>{difficulty=e.target.value;};
 $('sort').onchange=renderDraw;
+$('hide-ratings').onchange=e=>{
+ ratingsVisible=!e.target.checked;
+ const sort=$('sort');sort.querySelector('[value=rating]').disabled=!ratingsVisible;
+ if(!ratingsVisible&&sort.value==='rating')sort.value='position';
+ render();
+};
 $('start').onclick=()=>{started=true;$('setup').hidden=true;$('intro').hidden=true;$('room').hidden=false;render();if(mode==='slot')$('pitch').querySelector('.slot:not(:disabled)')?.focus();else focus('spin');};
 $('spin').onclick=()=>roll(false);$('reroll').onclick=()=>roll(true);
-$('reset').onclick=()=>{clearTimeout(timer);document.querySelector('.draft').classList.remove('rolling');draft=[];target=null;candidate=null;draw=null;busy=false;result=null;rerolled=0;rejected=[];legacy=false;started=false;challenge=false;seed=seedWord();try{history.replaceState(null,'',location.pathname);}catch{}$('results').hidden=true;$('room').hidden=true;$('intro').hidden=false;$('setup').hidden=false;note('');renderSetup();focus('start');};
+$('reset').onclick=()=>{clearTimeout(timer);document.querySelector('.draft').classList.remove('rolling');draft=[];target=null;candidate=null;draw=null;busy=false;result=null;rerolled=0;rejected=[];legacy=false;started=false;challenge=false;ratingsVisible=true;$('hide-ratings').checked=false;$('sort').querySelector('[value=rating]').disabled=false;seed=seedWord();try{history.replaceState(null,'',location.pathname);}catch{}$('results').hidden=true;$('room').hidden=true;$('intro').hidden=false;$('setup').hidden=false;note('');renderSetup();focus('start');};
 const average=values=>values.reduce((a,b)=>a+b,0)/values.length;
 function ratings(){
- const form=g=>average(draft.filter(d=>g.includes(d.player[1])).map(d=>(d.club[3]??140)/100));
+ const strength=g=>average(draft.filter(d=>g.includes(d.player[1])).map(d=>(playerRating(d.player,d.club)-74)/16));
  const counts=new Map();for(const d of draft)counts.set(d.club,(counts.get(d.club)||0)+1);
  const chemistry=Math.min(.27,[...counts.values()].reduce((s,v)=>s+v*(v-1)*.025,0));
  const f=seats().filter(r=>group(r)==='FW').length, d=seats().filter(r=>group(r)==='DF').length;
- return {attack:1.1+(form(['FW'])-1.4)*.87+(form(['MF'])-1.4)*.34+chemistry+(f-2)*.10,defence:1.13+(form(['GK','DF'])-1.4)*.96+(form(['MF'])-1.4)*.29+chemistry+(d-4)*.10};
+ return {attack:1.1+strength(['FW'])*.82+strength(['MF'])*.32+chemistry+(f-2)*.10,defence:1.13+strength(['GK','DF'])*.9+strength(['MF'])*.27+chemistry+(d-4)*.10};
 }
 $('sim').onclick=()=>{
  if(total()!==11||result)return;
