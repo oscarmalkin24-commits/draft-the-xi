@@ -8,7 +8,7 @@ const seasonRating=window.XIRatings.create(clubs), peak=new Map();
 for(const c of clubs)for(const p of c[5])peak.set(p[2],Math.max(peak.get(p[2])||0,seasonRating(p,c)));
 const playerRating=(p,c)=>cfg.rating==='prime'?peak.get(p[2]):seasonRating(p,c);
 const badge=(rating,style='')=>{const badge=node('span',String(rating),`rating ${style}`);badge.title=`${rating} overall · game estimate`;badge.setAttribute('aria-label',`Overall rating ${rating}, game estimate`);return badge;};
-let ratingsVisible=true;
+let ratingsVisible=true, livePlay=false, silentRules=false;
 const shapes=Object.fromEntries(Object.entries(settings.shapes).map(([key,[rows]])=>[key,rows]));
 const roleName={SS:'Second striker',ST:'Striker',LW:'Left wing',RW:'Right wing',LM:'Left midfield',RM:'Right midfield',CM:'Central midfield',CAM:'Attacking midfield',DM:'Defensive midfield',LB:'Left back',RB:'Right back',CB:'Centre back',LWB:'Left wing-back',RWB:'Right wing-back',GK:'Goalkeeper'};
 const group=role=>role==='GK'?'GK':/^(SS|ST|LW|RW)$/.test(role)?'FW':/B$/.test(role)?'DF':'MF';
@@ -41,8 +41,8 @@ const options={
 const defaults={difficulty:'normal',show:'1',rating:'season',style:'classic',variant:'standard',rerolls:'1',seats:'20',title:'none',manager:'0',europe:'0',january:'0'};
 let cfg={...defaults}, from=0, to=years.length-1, dailyDay=null, fixedClub=null, visited=new Set(), cpu=[], cpuLog=[], manager='balanced', january=0, phase='draft';
 const optionLabel=(key,value)=>options[key].find(([x])=>x===value)?.[1];
-function readChallenge(){
- const q=new URLSearchParams(location.search), v=q.get('v'), m=q.get('pool'), k=q.get('seed'), f=q.get('shape');
+function readChallenge(q=new URLSearchParams(location.search)){
+ const v=q.get('v'), m=q.get('pool'), k=q.get('seed'), f=q.get('shape');
  if(!['1','2','3'].includes(v)||!/^[\da-f]{1,8}$/i.test(k||'')||!/^[\da-f]{1,3}$/i.test(m||'')||!Object.hasOwn(shapes,f))return;
  const parsed=parseInt(m,16);if(!parsed||parsed>full)return;
  legacy=v==='1';mask=parsed;seed=parseInt(k,16);shape=f;challenge=true;
@@ -81,7 +81,7 @@ choice('rating','Ratings basis','Prime takes the best estimated OVR in our full 
 choice('variant','Draft challenge','Your first signing locks your club. Later spins prefer seasons you haven’t used.');
 choice('style','Pick order','Snake alternates first and last pick each round against 1–9 CPU drafters with a shared player pool. Picking Snake changes 20 teams to 2.');
 choice('seats','League teams','Includes you. Your season always has 38 matches; smaller leagues repeat opponents.');
-choice('title','Challenge title','An optional label for the shared challenge, not a live room.');
+choice('title','Room or challenge title','Choose an optional label for your invite.');
 choice('manager','Managers','Choose a tactical style after filling your XI.',true);
 choice('europe','European Nights','Finish top seven to play a fictional knockout cup.',true);
 choice('january','January window','After 19 games you can take a one-off 50/50 gamble on attack or defence.',true);
@@ -114,11 +114,12 @@ function renderSetup(){
  $('era-summary').textContent=`${years[from]} → ${years[to]} · ${available} available season${available===1?'':'s'} in this pool`;
  $('pool-stats').textContent=pool.length?`${ls.length} ${ls.length===1?'league':'leagues'} selected · ${fmt.format(pool.length)} club-seasons${cfg.variant==='club'?` · ${eligibleClubs.size} eligible clubs`:''}`:cfg.variant==='club'?'No eligible One-Club squads in this range. Try more seasons or leagues.':'No squads in this range. Try a wider selection.';
  $('start').disabled=!pool.length;$('copy-link').disabled=!pool.length;
- $('challenge-banner').hidden=!locked;
+ $('challenge-banner').hidden=!locked||livePlay;
  $('challenge-banner').textContent=dailyDay?`Daily Challenge · ${dailyDay} · fixed rules`:`Mate challenge · ${legacy?'older challenge · ':''}shared rules and seed · not live`;
  $('settings-copy').textContent=locked?'Rules are locked for this challenge. Choose New draft to set your own rules.':`All settings lock when you start. Real squad snapshots cover ${years[0]}–${years.at(-1)}; some squads are incomplete.`;
  $('share-summary').textContent=`${cfg.title==='none'?'':`${optionLabel('title',cfg.title)} · `}${shape} · ${cfg.style==='snake'?'Snake vs CPU':'Classic'} · ${cfg.seats} teams · ${seed.toString(16).toUpperCase().padStart(8,'0')}`;
  updateToday();
+ if(!silentRules)document.dispatchEvent(new Event('xi-rules'));
 }
 function renderPitch(){
  const pitch=$('pitch');pitch.dataset.rows=rows().length;pitch.replaceChildren(node('div',undefined,'pitch-art'));let i=0;
@@ -180,6 +181,7 @@ function render(){renderPitch();renderDraw();}
 function place(player,index){
  if(index===null||!draw||draft[index]||group(seats()[index])!==player[1]||!fits(player))return;
  const round=total();draft[index]={player,club:draw};if(cfg.variant==='club'){fixedClub=clubName(draw);visited.add(draw[1]);}snakeAfter(round);document.querySelector('.draft').classList.remove('rolling');target=null;candidate=null;draw=null;rejected=[];render();
+ if(livePlay)document.dispatchEvent(new Event('xi-progress'));
  if(total()===11)$('sim').focus();else if(mode==='slot')$('pitch').querySelector('.slot:not(:disabled)')?.focus();else $('spin').focus();
 }
 function roll(isReroll){
@@ -216,7 +218,7 @@ $('start').onclick=()=>{
 $('spin').onclick=()=>roll(false);$('reroll').onclick=()=>roll(true);
 $('reset').onclick=()=>{
  clearTimeout(timer);document.querySelector('.draft').classList.remove('rolling');draft=[];target=null;candidate=null;draw=null;busy=false;result=null;rerolled=0;rejected=[];legacy=false;started=false;challenge=false;seed=seedWord();
- cfg={...defaults};dailyDay=null;fixedClub=null;visited.clear();cpu=[];cpuLog=[];phase='draft';manager='balanced';january=0;mask=full;from=0;to=years.length-1;shape='4-3-3';mode='squad';
+ livePlay=false;cfg={...defaults};dailyDay=null;fixedClub=null;visited.clear();cpu=[];cpuLog=[];phase='draft';manager='balanced';january=0;mask=full;from=0;to=years.length-1;shape='4-3-3';mode='squad';
  $('sort').value='position';try{history.replaceState(null,'',`${location.pathname}?edition=matchroom`);}catch{}for(const id of ['results','room','season-stage','cup'])$(id).hidden=true;for(const id of ['intro','setup','ways','how'])$(id).hidden=false;note('');renderSetup();focus('play');
 };
 // Each CPU has the same positional needs as the user, but makes its own
@@ -237,11 +239,11 @@ function cpuPick(teamId,round){
 function snakeBefore(round){if(cpu.length&&round%2===1){cpuLog=[];for(let id=cpu.length-1;id>=0;id--)cpuPick(id,round);}}
 function snakeAfter(round){if(cpu.length){if(round%2===0){cpuLog=[];for(let id=0;id<cpu.length;id++)cpuPick(id,round);}if(round<10)snakeBefore(round+1);}}
 const average=values=>values.length?values.reduce((a,b)=>a+b,0)/values.length:0;
-function ratings(entries=draft, style=manager){
+function ratings(entries=draft, style=manager, formation=shape){
  const strength=g=>average(entries.filter(d=>g.includes(d.player[1])).map(d=>(playerRating(d.player,d.club)-74)/16));
  const counts=new Map();for(const d of entries)counts.set(d.club,(counts.get(d.club)||0)+1);
  const chemistry=Math.min(.27,[...counts.values()].reduce((s,v)=>s+v*(v-1)*.025,0));
- const f=seats().filter(r=>group(r)==='FW').length, d=seats().filter(r=>group(r)==='DF').length;
+ const formationSlots=shapes[formation].flat();const f=formationSlots.filter(r=>group(r)==='FW').length, d=formationSlots.filter(r=>group(r)==='DF').length;
  const penalty=(11-entries.length)*.10;
  return {attack:1.1+strength(['FW'])*.82+strength(['MF'])*.32+chemistry+(f-2)*.10-penalty+(style==='attack'?.13:style==='defence'?-.06:0),defence:1.13+strength(['GK','DF'])*.9+strength(['MF'])*.27+chemistry+(d-4)*.10-penalty+(style==='defence'?.13:style==='attack'?-.06:0)};
 }
@@ -288,9 +290,49 @@ function finishSeason(){
   };}
  }
  $('result-title').focus();
+ if(livePlay)document.dispatchEvent(new Event('xi-progress'));
 }
 async function copy(text,success){try{await navigator.clipboard.writeText(text);note(success);}catch{note('Copy this: ');const i=node('input');i.className='copy-fallback';i.readOnly=true;i.value=text;i.setAttribute('aria-label','Text to copy');$('toast').append(i);i.focus();i.select();}}
-$('copy-link').onclick=()=>{if(location.protocol==='file:'){note('Open the hosted game to copy a challenge link.');return;}const u=new URL(location.href);u.hash='';const q=new URLSearchParams({edition:'matchroom',v:'3',seed:seed.toString(16),pool:mask.toString(16),shape,mode,from:String(from),to:String(to),...cfg});if(dailyDay)q.set('daily',dailyDay);u.search=q.toString();copy(u.href,'Challenge link copied. Send it to your mate.');};
+function challengeURL(){const u=new URL(location.href);u.hash='';const q=new URLSearchParams({edition:'matchroom',v:'3',seed:seed.toString(16),pool:mask.toString(16),shape,mode,from:String(from),to:String(to),...cfg});if(dailyDay)q.set('daily',dailyDay);u.search=q.toString();return u;}
+$('copy-link').onclick=()=>{if(location.protocol==='file:'){note('Open the hosted game to copy a challenge link.');return;}copy(challengeURL().href,'Challenge link copied. Send it to your mate.');};
 $('copy-score').onclick=()=>{if(result){const {team,rank}=result;copy(`Draft the XI · ${team.pts} pts · ${team.w}W ${team.drew}D ${team.l}L · GD ${team.gf-team.ga} · ${rank}/${result.table.length} · challenge ${seed.toString(16)}`,'Result copied. Send it to your mate.');}};
+// Live Classic reuses the complete solo draft and season. Room state only carries
+// club/player indexes, formation, and bounded season decisions, never account data.
+const clubIndex=new Map(clubs.map((c,i)=>[c,i]));
+const encode=d=>[clubIndex.get(d.club),d.club[5].indexOf(d.player)];
+const ref=p=>Array.isArray(p)&&p.length===2&&p.every(Number.isInteger)?clubs[p[0]]?.[5]?.[p[1]]:null;
+function loadLive(rules,formation){
+ const q=new URLSearchParams(rules);q.set('shape',formation);cfg={...defaults};dailyDay=null;livePlay=true;
+ readChallenge(q);silentRules=true;renderSetup();silentRules=false;$('start').click();
+}
+function liveSnapshot(){return {picks:Array.from({length:11},(_,i)=>draft[i]?encode(draft[i]):null),finish:result?{manager,january:january.attack?'attack':january.defence?'defence':'keep'}:null};}
+function liveEvaluate(formation,picks,finish){
+ if(!Object.hasOwn(shapes,formation)||!Array.isArray(picks)||picks.length!==11)return null;
+ const slots=shapes[formation].flat().concat('GK'), seen=new Set(), names=new Set(), entries=[];
+ for(let i=0;i<11;i++){
+  const key=picks[i];if(key===null)continue;const p=ref(key);if(!p||p[1]!==group(slots[i])||seen.has(p[2])||names.has(p[0])||!pool.includes(clubs[key[0]]))return null;
+  seen.add(p[2]);names.add(p[0]);entries.push({player:p,club:clubs[key[0]]});
+ }
+ if(!finish)return {count:entries.length};
+ if(entries.length!==11||!['attack','defence','balanced'].includes(finish.manager)||!['attack','defence','keep'].includes(finish.january))return null;
+ const effect=cfg.january==='1'&&finish.january!=='keep'?{[finish.january]:engine.random(seed^0x644dbf91)()<.5?.25:-.25}:0;
+ const style=cfg.manager==='1'?finish.manager:'balanced';
+ const {team,rank}=engine.simulate(seed,ratings(entries,style,formation),{seats:Number(cfg.seats),january:effect});
+ return {count:11,result:{points:team.pts,gd:team.gf-team.ga,gf:team.gf,wins:team.w,rank}};
+}
+function liveCPU(formation,salt){
+ const rand=engine.random(seed^Math.imul(salt+1,0x197ffc83)), picked=[];
+ for(const slot of shapes[formation].flat().concat('GK')){
+  const g=group(slot), start=Math.floor(rand()*pool.length);let selection=null;
+  for(let i=0;i<pool.length;i++){
+   const club=pool[(start+i)%pool.length];
+   const list=club[5].filter(p=>p[1]===g&&!picked.some(d=>d&&samePlayer(d.player,p))).sort((a,b)=>playerRating(b,club)-playerRating(a,club));
+   if(list.length){selection={club,player:list[Math.floor(rand()*Math.min(4,list.length))]};break;}
+  }picked.push(selection);
+ }
+ return picked.map(d=>d?encode(d):null);
+}
+window.XILiveGame={rules:()=>challengeURL().search.slice(1),shape:()=>shape,hasPool:()=>pool.length>0,start:loadLive,snapshot:liveSnapshot,evaluate:liveEvaluate,cpu:liveCPU,name:key=>ref(key)?.[0]||'',
+ canDraft:formations=>{const names=Object.fromEntries(roundGroups.map(g=>[g,new Set()]));for(const c of clubs)if((mask&(1<<codes.indexOf(c[0])))&&c[1]>=years[from]&&c[1]<=years[to])for(const p of c[5])names[p[1]]?.add(p[0]);return formations.every(f=>{const slots=shapes[f].flat().concat('GK');return roundGroups.every(g=>names[g].size>=slots.filter(r=>group(r)===g).length);});}};
 readChallenge();renderSetup();document.addEventListener('visibilitychange',()=>{if(!document.hidden)updateToday();});
 })();

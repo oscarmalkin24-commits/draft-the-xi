@@ -20,6 +20,12 @@ Club form is computed from results in the same release (including results from [
 
 ## Mate challenge
 
-GitHub Pages hosts a static site. Challenge links encode the settings and a seed locally, not personal data. Players can build different teams; if eligible position groups change, available clubs can change too. Older links retain their starting draw settings and use the current simulator. Version 3 links carry the expanded rules. Compare points by sharing copied results. There are no live rooms, shared score storage, or user accounts.
+GitHub Pages hosts a static site. Challenge links encode the settings and a seed locally, not personal data. Players can build different teams; if eligible position groups change, available clubs can change too. Older links retain their starting draw settings and use the current simulator. Version 3 links carry the expanded rules. Compare points by sharing copied results. These links do not sync scores, and remain a fallback when live rooms cannot connect.
+
+## Live draft rooms
+
+Choose **Live multiplayer** → **Create room**; send the invite or the 8-character room code. Your mate can open the link or pick **Join room** and enter the code. Set 2–10 seats and optionally add CPU drafters; open seats may stay empty. Each human picks their own formation and marks ready, then the host starts. This is a simultaneous Classic draft, not turn-based Snake: the same footballer may be picked by different managers. Everyone plays a separate 38-match season with the same settings and seed, and the room compares points, goal difference, then goals scored. Local Snake and One-Club XI remain available separately. Live rooms have no rankings, accounts, or public matchmaking.
+
+The static site uses [PeerJS](https://peerjs.com/) public signaling and WebRTC data channels; PeerJS 1.5.5 is vendored under the included MIT license. Connections can reveal network addresses to other peers; only share a room with people you trust. No camera or microphone is used. The host’s tab holds the room and checks incoming player references and calculates results from picks. It’s a mates mode, not cheat-proof ranked play. Keep the host’s tab open; compatible connections can resume after a temporary disconnect within the same guest tab, but room state is not saved when the host closes or reloads. If live rooms fail on a restricted network or the public connection service is unavailable, use the play-anytime challenge link.
 
 `build_data.py` recreates `squads.js` using DuckDB. Download the tagged archive above and extract it into a `source` directory before running `uv run --no-project --with duckdb python build_data.py`. Browser checks can be run with `uv run --no-project --with playwright python test_game.py <site-url>`.
