@@ -73,6 +73,11 @@ with sync_playwright() as pw:
         assert len(all_names)==len(set(all_names))==33
     assert h.locator('#live-lineups').inner_text()==g.locator('#live-lineups').inner_text()
     assert g.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+    hostline=g.locator('#live-lineups p').filter(has_text='Host:')
+    before=hostline.inner_text(); lineup=before.split(': ',1)[1].split(', ')
+    h.click('#swap-positions');h.click('#pitch [data-slot="1"]');h.click('#pitch [data-slot="10"]')
+    lineup[1],lineup[10]=lineup[10],lineup[1]
+    expect(hostline).to_have_text('Host: '+', '.join(lineup))
     h.click('#watch-season');text(h,'#watch-meta','Match 0 / 38')
     h.select_option('#watch-speed','4');h.click('#watch-toggle')
     expect(h.locator('#watch-score')).not_to_have_text('Kick-off awaits')

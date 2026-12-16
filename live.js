@@ -177,10 +177,13 @@ function setProgress(p,m){
  if(model.phase!=='draft'||p.cpu||p.result?.played===38)return;
  const day=m.matchday??(m.finish?38:0);
  if(!Number.isInteger(day)||day<0||day>38||day<(p.result?.played||0)||(day>0)!==!!m.finish)return;
- if(isSnake()&&(currentSnake()||p.picks.some((v,i)=>!v||v[0]!==m.picks?.[i]?.[0]||v[1]!==m.picks?.[i]?.[1])))return;
- const data=game.evaluate(p.formation,m.picks,m.finish,day||38);if(!data||data.count<p.count)return;
- for(let i=0;i<11;i++)if(p.picks[i]&&(p.picks[i][0]!==m.picks[i]?.[0]||p.picks[i][1]!==m.picks[i]?.[1]))return;
- const added=m.picks.find((v,i)=>v&&!p.picks[i]);if(added)p.last=added;
+ if(isSnake()&&currentSnake())return;
+ const data=game.evaluate(p.formation,m.picks,m.finish,day||38);if(!data||data.count<p.count||(isSnake()&&data.count!==p.count))return;
+ const same=(a,b)=>a&&b&&a[0]===b[0]&&a[1]===b[1];
+ // Reordering before kick-off is allowed; neither changing signed players nor changing
+ // the lineup after the first published result is allowed.
+ if(p.picks.some((key,i)=>key&&(p.result?!same(key,m.picks[i]):!m.picks.some(v=>same(key,v)))))return;
+ const added=m.picks.find(v=>v&&!p.picks.some(key=>same(key,v)));if(added)p.last=added;
  p.picks=m.picks;p.count=data.count;if(data.result)p.result=data.result;broadcast();
 }
 function action(p,m){

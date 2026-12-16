@@ -41,3 +41,16 @@ main{max-width:1170px;margin:0 auto;padding:1.3rem 1rem}.intro{text-align:center
 .watch-summary{margin:.8rem 0}.watch h3{font-size:1rem}.watch .match-feed{max-height:none;margin:.35rem 0 1rem}.watch .match-feed li{background:#122026;border:1px solid var(--line);border-radius:8px;margin-bottom:.25rem;padding:.5rem .65rem}.watch details>summary{color:var(--acid)}.season-highlights{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9.5rem),1fr));gap:.5rem;margin:.65rem 0 1rem}.season-highlights>div{display:flex;flex-direction:column;gap:.13rem;border:1px solid var(--line);border-radius:9px;padding:.55rem .65rem;background:#122026}.season-highlights strong{font-size:1rem;overflow-wrap:anywhere}.season-highlights span{font-size:.75rem;color:var(--muted)}
 
 .squad-landed .reel div{background:#182a23;border-color:#51694a}.squad-landed .reel strong{color:var(--ink)}.squad-landed .reel div:last-child strong{color:var(--acid)}
+.slot .slot-fit {font-size:.62rem;font-weight:650;color:#b0c5c5;line-height:1.1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%;}
+.slot .slot-fit.out,.slot .slot-fit.cover {color:#ffbc7c;}
+.slot .slot-fit.near {color:#e7d293;}
+.slot.filled[aria-pressed=true] {outline:2px solid #ffd077;outline-offset:2px;}
+.option .card-position {width:auto;min-width:2rem;padding-inline:.27rem;font-size:.66rem;white-space:nowrap;}
+.fit-caption {display:block;font-weight:500;color:#aec3c6;margin-top:.2rem;}
+.place-role[data-fit=natural] {border-color:#45bc93;}
+.place-role[data-fit=cover] {border-color:#9c7551;}
+#swap-positions[aria-pressed=true] {border-color:#ffd077;}
+.option{grid-template-columns:minmax(2.1rem,max-content) minmax(0,1fr) auto;}
+.option .card-position{max-width:5.5rem;white-space:normal;}
+.position-sources{font-size:.7rem;color:var(--muted);margin-top:.35rem;}
+.position-sources a{color:var(--acid);}
