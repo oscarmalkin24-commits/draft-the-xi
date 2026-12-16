@@ -20,6 +20,15 @@ for(let seed=0;seed<250;seed++){
 }
 for(let n=2;n<=20;n++){
  const baseline=simulate(10,{attack:1,defence:1},{seats:n}), j=simulate(10,{attack:1,defence:1},{seats:n,january:{attack:.25}});
+ const replay=simulate(10,{attack:1,defence:1},{seats:n,watch:true});
+ assert.deepEqual(replay.games,baseline.games);
+ assert.deepEqual(replay.frames[37],baseline.table);
+ for(const [i,frame] of replay.frames.entries()){
+  const ours=frame.find(t=>t.id===0);
+  assert.equal(ours.w+ours.drew+ours.l,i+1);
+  assert.equal(ours.pts,replay.games.slice(0,i+1).reduce((p,g)=>p+(g.result==='W'?3:g.result==='D'?1:0),0));
+ }
+ assert.deepEqual(simulate(10,{attack:1,defence:1},{seats:n,watch:19}).frames[18],replay.frames[18]);
  assert.equal(baseline.games.length,38);
  assert.equal(baseline.games.filter(g=>g.home).length,19);
  assert.deepEqual(baseline.games.slice(0,19),j.games.slice(0,19));

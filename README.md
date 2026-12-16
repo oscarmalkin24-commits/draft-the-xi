@@ -13,10 +13,14 @@ Club form is computed from results in the same release (including results from [
 
 - Choose from 12 formations and a custom season range. Era shortcuts only cover years present in the dataset. Position First matches broad groups: goalkeeper, defender, midfielder and forward.
 - Prime OVR is the highest estimated score for a player identity in the full snapshot dataset, even if that season is outside the selected draft range. It is not an assessment of their actual career peak.
-- Snake is local against 1–9 CPU drafters. CPUs take their own club draws and reserve players from the same pool. Your pick position alternates first/last. In Classic, opponents are fictional simulator teams. If the pool is too narrow, CPU teams can pass and a draft can run out of eligible players.
+- Solo Snake is against 1–9 CPU drafters. CPUs take their own club draws and reserve players from the same pool. Your pick position alternates first/last. In Classic, opponents are fictional simulator teams. If the pool is too narrow, CPU teams can pass and a draft can run out of eligible players.
 - One-Club is Classic only. The first signing fixes a club that has at least two seasons and enough observed names by position group for the formation. The game prefers unused seasons but can revisit a squad to find a valid player. Snapshot gaps can prevent some drafts from finishing in a narrow pool.
 - Optional manager choices trade attack for defence, or vice versa. In January you can decline or risk an equal chance of a boost or penalty for the final 19 matches. European Nights is a fictional three-round knockout for a top-seven finish.
 - Daily uses the local calendar date as a seed, with fixed Season ratings, Normal difficulty and the full squad pool. Only completion of the league marks that date done. Completion is stored locally, with no shared leaderboard or account.
+
+## Watch the season
+
+Choose **Watch the season** after filling your XI. Play or pause, change speed, step one match at a time, or skip ahead. The league table and scores update as the matches are revealed. If the January window is on, playback stops after 19 matches for your decision. Watching and skipping use the same seeded simulation. In a live room, matches played, points and the latest score sync to both players.
 
 ## Mate challenge
 
@@ -24,7 +28,7 @@ GitHub Pages hosts a static site. Challenge links encode the settings and a seed
 
 ## Live draft rooms
 
-Choose **Live multiplayer** → **Create room**; send the invite or the 8-character room code. Your mate can open the link or pick **Join room** and enter the code. Set 2–10 seats and optionally add CPU drafters; open seats may stay empty. Each human picks their own formation and marks ready, then the host starts. This is a simultaneous Classic draft, not turn-based Snake: the same footballer may be picked by different managers. Everyone plays a separate 38-match season with the same settings and seed, and the room compares points, goal difference, then goals scored. Local Snake and One-Club XI remain available separately. Live rooms have no rankings, accounts, or public matchmaking.
+Choose **Live multiplayer** → **Create room**; send the invite or the 8-character room code. Your mate can open the link or pick **Join room** and enter the code. Set 2–10 seats, pick Classic or Snake, and optionally add CPUs. Each human picks their own formation and marks ready, then the host starts. Classic is simultaneous and different managers can sign the same footballer. In Snake, the order reverses each round, an already drafted footballer cannot be picked again, and empty seats become CPUs. A CPU takes any turns missed while a manager is disconnected. Each manager plays a separate seeded 38-match season; the room shows the latest scores and compares progress, points, goal difference and goals scored. Local Snake and One-Club XI remain available separately. Live rooms have no rankings, accounts, or public matchmaking.
 
 The static site uses [PeerJS](https://peerjs.com/) public signaling and WebRTC data channels; PeerJS 1.5.5 is vendored under the included MIT license. Connections can reveal network addresses to other peers; only share a room with people you trust. No camera or microphone is used. The host’s tab holds the room and checks incoming player references and calculates results from picks. It’s a mates mode, not cheat-proof ranked play. Keep the host’s tab open; compatible connections can resume after a temporary disconnect within the same guest tab, but room state is not saved when the host closes or reloads. If live rooms fail on a restricted network or the public connection service is unavailable, use the play-anytime challenge link.
 

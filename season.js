@@ -19,11 +19,12 @@ function schedule(n){
  return [...initial,...initial.map(round=>round.map(([a,b])=>[b,a]))];
 }
 function simulate(seed,ratings,options={}){
- const setup=random(seed^0x69d3bac3), n=options.seats||20, games=[];
+ const setup=random(seed^0x69d3bac3), n=options.seats||20, games=[], frames=options.watch?[]:null;
  const teams=names.slice(0,n).map((name,id)=>{
   const a=id?.83+setup()*1.13:ratings.attack,d=id?.71+setup()*1.17:ratings.defence, ai=options.cpu?.[id-1];
   return {id,name:ai?`CPU ${id}`:name,a:ai?.attack??a,d:ai?.defence??d,w:0,drew:0,l:0,gf:0,ga:0,pts:0};
  });
+ const orderTable=()=>[...teams].sort((a,b)=>b.pts-a.pts||(b.gf-b.ga)-(a.gf-a.ga)||b.gf-a.gf||a.name.localeCompare(b.name));
  for(const [r,round] of schedule(n).entries())for(const [j,[h,a]] of round.entries()){
   // Odd leagues put two fixtures per side in each half-round. Count the
   // player’s own fixtures so match 19 is always the halfway point.
@@ -33,10 +34,10 @@ function simulate(seed,ratings,options={}){
   const bonusA=second?(options.january?.attack||0):0, bonusD=second?(options.january?.defence||0):0;
   const x=poisson(1.49+home.a+(h===0?bonusA:0)-.78*(away.d+(a===0?bonusD:0)),rng),y=poisson(1.18+away.a+(a===0?bonusA:0)-.78*(home.d+(h===0?bonusD:0)),rngAway);
   tally(home,x,y);tally(away,y,x);
-  if(ourFixture){const isHome=h===0;const gf=isHome?x:y,ga=isHome?y:x;games.push({round:games.length+1,opponent:isHome?away.name:home.name,home:isHome,gf,ga,result:gf>ga?'W':gf===ga?'D':'L'});}
+  if(ourFixture){const isHome=h===0;const gf=isHome?x:y,ga=isHome?y:x;games.push({round:games.length+1,opponent:isHome?away.name:home.name,home:isHome,gf,ga,result:gf>ga?'W':gf===ga?'D':'L'});if(frames&&(options.watch===true||games.length===options.watch))frames[games.length-1]=orderTable().map(t=>({...t}));}
  }
- const table=[...teams].sort((a,b)=>b.pts-a.pts||(b.gf-b.ga)-(a.gf-a.ga)||b.gf-a.gf||a.name.localeCompare(b.name));
- return {team:teams[0],rank:table.findIndex(t=>t.id===0)+1,table,games};
+ const table=orderTable();if(options.watch===true||options.watch===38)frames[37]=table;
+ return {team:teams[0],rank:table.findIndex(t=>t.id===0)+1,table,games,frames};
 }
 function cup(seed,ratings){
  const rounds=['Quarter-final','Semi-final','Final'], names=['Vesper Athletic','Aurora Calcio','Atlantic Crown'];

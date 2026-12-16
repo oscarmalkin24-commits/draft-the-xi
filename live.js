@@ -2,14 +2,14 @@
 (() => {
 const $=id=>document.getElementById(id), game=window.XILiveGame;
 if(!game)return;
-const shapes=window.XISetup.shapes, alphabet='23456789ABCDEFGHJKLMNPQRSTUVWXYZ', prefix='draftxi-live-v1-';
+const shapes=window.XISetup.shapes, alphabet='23456789ABCDEFGHJKLMNPQRSTUVWXYZ', prefix='draftxi-live-v2-';
 const html=(tag,text,cls)=>{const el=document.createElement(tag);if(text!=null)el.textContent=text;if(cls)el.className=cls;return el;};
 const button=(text,run)=>{const el=html('button',text,'quiet');el.type='button';el.onclick=run;return el;};
 const cleanCode=s=>String(s).toUpperCase().replace(/[\s\-–—]/g,'');
 const validCode=s=>s.length===8&&[...s].every(c=>alphabet.includes(c));
 const chars=n=>[...crypto.getRandomValues(new Uint8Array(n))].map(x=>alphabet[x&31]).join('');
 const pretty=s=>`${s.slice(0,4)}–${s.slice(4)}`;
-let peer=null, uplink=null, model=null, role='', room='', myKey='', online=false, connecting=false, loaded=false, edit=false, ticket=0, timer, heartbeat, lastHeard=0;
+let peer=null, uplink=null, model=null, role='', room='', myKey='', online=false, connecting=false, loaded=false, edit=false, ticket=0, timer, heartbeat, lastHeard=0, cpuTimer=null;
 const links=new Map(), keyPattern=/^[A-Z2-9]{20}$/, noPicks=()=>Array(11).fill(null);
 let library;
 function loadPeer(){
@@ -47,13 +47,14 @@ function currentRules(){
  const q=new URLSearchParams(game.rules());q.delete('daily');q.set('shape','4-3-3');q.set('style','classic');q.set('variant','standard');return q.toString();
 }
 const roomTitles={chill:'Chill game',competitive:'Competitive',welcome:'New players welcome',legends:'Old-school legends',fast:'Fast drafters',fun:'Just for fun'};
-const person=(id,n,formation,cpu=false)=>({id,name:cpu?`CPU ${n}`:n===1?'Host':`Manager ${n}`,formation,cpu,connected:true,ready:cpu,picks:noPicks(),count:0,result:null});
+const person=(id,n,formation,cpu=false)=>({id,name:cpu?`CPU ${n}`:n===1?'Host':`Manager ${n}`,formation,cpu,connected:true,ready:cpu,picks:noPicks(),count:0,result:null,rerolls:0});
 const myPlayer=()=>model?.players.find(p=>p.id===myKey);
-const eligibleStart=()=>model.players.length>=2&&model.players.every(p=>p.cpu||(p.ready&&p.connected));
+const isSnake=()=>model?.style==='snake';
+const eligibleStart=()=>(isSnake()||model.players.length>=2)&&model.players.every(p=>p.cpu||(p.ready&&p.connected));
 const notify=(conn,msg)=>{if(conn?.open){try{conn.send(msg);}catch{/* Connection handler updates presence. */}}};
 function broadcast(){
  if(!model||role!=='host')return;
- const packet={v:1,type:'state',model};for(const c of links.values())notify(c,packet);render();
+ const packet={v:1,type:'state',model};for(const c of links.values())notify(c,packet);render();queueCPU();
 }
 function setEdit(value){
  edit=value;$('setup').hidden=!edit;$('setup').classList.toggle('live-rule-edit',edit);$('live-settings').setAttribute('aria-expanded',String(edit));$('live-settings').textContent=edit?'Done editing rules':'Edit draft rules';
@@ -76,15 +77,19 @@ function render(){
  $('live-room-title').textContent=roomTitle;$('live-room-title').hidden=!roomTitle;
  $('live-controls').hidden=started;$('live-host-controls').hidden=role!=='host';$('live-rules').textContent=ruleText(model.rules);
  $('live-title').textContent=started?'Live draft scoreboard':'Live draft lobby';
+ $('live-style-note').textContent=isSnake()?'Take turns. The order reverses each round, each footballer can be drafted once, and empty seats become CPUs at kick-off.':'Draft at the same time with the same rules and starting seed. Picks don’t block each other.';
+ for(const b of $('live-styles').children)b.setAttribute('aria-pressed',b.dataset.liveStyle===model.style);
+ $('live-turn-panel').hidden=!started||!isSnake();
+ if(started&&isSnake())renderSnake();
  $('live-count').textContent=`${model.players.length} / ${model.capacity} seats`;
  const roster=$('live-players');roster.replaceChildren();
  for(const p of model.players){
   const item=html('li',null,'live-player');item.dataset.manager=p.name;
   const emblem=html('span',p.cpu?'AI':p.id==='host'?'H':p.name.split(' ').at(-1),'live-emblem');emblem.setAttribute('aria-hidden','true');
   const details=html('div');details.append(html('strong',p.name+(p.id===myKey?' (you)':'')));
-  const latest=started&&!p.cpu&&p.last?` · ${game.name(p.last)}`:'';
+  const latest=started&&p.last?` · ${game.name(p.last)}`:'';
   details.append(html('p',`${p.formation} · ${p.cpu?'CPU':p.connected?'Connected':'Disconnected'}${latest}`));
-  item.append(emblem,details,html('span',started?(p.cpu?'Simulated':p.result?'Finished':`${p.count}/11`):p.cpu?'CPU':p.ready?'Ready':'Not ready',`live-pill${p.ready?' is-ready':''}`));
+  item.append(emblem,details,html('span',started?(p.result?.played===38?'Finished':p.result?`Match ${p.result.played}/38`:`${p.count}/11`):p.cpu?'CPU':p.ready?'Ready':'Not ready',`live-pill${p.ready?' is-ready':''}`));
   if(p.cpu&&!started&&role==='host'){const b=button('Remove',()=>{model.players=model.players.filter(x=>x!==p);broadcast();});b.setAttribute('aria-label',`Remove ${p.name}`);item.append(b);}
   roster.append(item);
  }
@@ -97,33 +102,83 @@ function render(){
   $('live-cpu').disabled=model.players.length>=model.capacity;
   $('live-ready').textContent=mine?.ready?'Not ready anymore':'I’m ready';$('live-ready').setAttribute('aria-pressed',!!mine?.ready);$('live-ready').disabled=!online||!mine;
   $('live-start').hidden=role!=='host';$('live-start').disabled=!eligibleStart();
-  $('live-start-hint').textContent=model.players.length<2?'Invite a mate or add a CPU to start.':eligibleStart()?(role==='host'?'Everyone’s ready. Kick off when you like.':'Everyone’s ready. Waiting for the host.'):'Everyone playing needs to be ready.';
+  $('live-start-hint').textContent=model.players.length<2&&!isSnake()?'Invite a mate or add a CPU to start.':eligibleStart()?(role==='host'?'Everyone’s ready. Kick off when you like.':'Everyone’s ready. Waiting for the host.'):'Everyone playing needs to be ready.';
  }
  const humans=model.players.filter(p=>!p.cpu), finished=humans.some(p=>p.result);
  $('live-results').hidden=!started||!finished;
  if(finished){
-  const remaining=humans.filter(p=>!p.result&&p.connected).length, offline=humans.filter(p=>!p.result&&!p.connected).length;
-  $('live-result-hint').textContent=remaining?`Waiting for ${remaining} more season${remaining===1?'':'s'}.`:offline?'Everyone still connected has finished.':'Full time. Same league format and seed for everyone.';
+  const remaining=humans.filter(p=>p.result?.played!==38&&p.connected).length, offline=humans.filter(p=>p.result?.played!==38&&!p.connected).length;
+  $('live-result-hint').textContent=remaining?`${remaining} season${remaining===1?'':'s'} still in play. The table updates as matches finish.`:offline?'Everyone still connected has finished.':'Full time. Same league format and seed for everyone.';
   const ranking=model.players.filter(p=>p.result).sort((a,b)=>b.result.points-a.result.points||b.result.gd-a.result.gd||b.result.gf-a.result.gf);
   const table=html('table');table.setAttribute('aria-label','Live room season comparison');const head=table.createTHead().insertRow();
-  for(const label of ['Manager','W','GD','Pts']){const th=html('th',label);th.scope='col';head.append(th);}
-  const body=table.createTBody();for(const p of ranking){const row=body.insertRow();if(p.id===myKey)row.className='your-xi';for(const text of [p.name+(p.id===myKey?' (you)':''),p.result.wins,p.result.gd,p.result.points])row.insertCell().textContent=text;}
+  for(const label of ['Manager','P','W','GD','Pts']){const th=html('th',label);th.scope='col';head.append(th);}
+  const body=table.createTBody();for(const p of ranking){const row=body.insertRow();if(p.id===myKey)row.className='your-xi';for(const text of [p.name+(p.id===myKey?' (you)':''),p.result.played,p.result.wins,p.result.gd,p.result.points])row.insertCell().textContent=text;}
   $('live-table').replaceChildren(table);
+  const latest=html('ul',null,'fixtures live-latest');for(const p of ranking){const f=p.result.fixture;if(!f||p.cpu)continue;
+   const li=html('li');li.append(html('span',`${p.name} · Match ${p.result.played} · ${f.opponent}`),html('strong',`${f.gf}–${f.ga}`,f.result));latest.append(li);}
+  if(latest.children.length)$('live-table').append(latest);
  }
 }
 function renderLineups(){
  if(!model)return;
  const target=$('live-lineups');target.replaceChildren();
  for(const p of model.players){
-  if(p.cpu&&!model.players.some(x=>!x.cpu&&x.result))continue;
+  if(p.cpu&&!isSnake()&&!model.players.some(x=>!x.cpu&&x.result))continue;
   const picked=p.picks.map(game.name).filter(Boolean);
   target.append(html('p',`${p.name}: ${picked.length?picked.join(', '):'No signings yet'}`));
  }
 }
 $('live-picks').ontoggle=()=>{if($('live-picks').open)renderLineups();};
+const currentSnake=(n=model.snake.turn)=>{
+ const seats=model.players.length, round=Math.floor(n/seats), spot=n%seats;
+ return round<11?model.players[round%2?seats-spot-1:spot]:null;
+};
+function renderSnake(){
+ const {club,slot,turn}=model.snake, current=currentSnake(), mine=myPlayer();
+ const done=!current, round=Math.floor(turn/model.players.length), label=done?'All teams are drafted.':`${current.id===myKey?'Your turn':`${current.name} is picking`} · Round ${round+1} / 11`;
+ if($('live-turn').textContent!==label)$('live-turn').textContent=label;
+ const lineup=current?Array.from({length:model.players.length},(_,i)=>model.players[round%2?model.players.length-1-i:i].name).join(' → '):'';
+ const clubName=game.snakeClub(club), extra=clubName&&loaded?game.snakeNames(model.players,current,club,slot).slice(0,35).join(', '):'';
+ $('live-next').textContent=done?'Watch your 38 matches or jump to the result.':`${lineup}${clubName?` · ${clubName}${extra?`: ${extra}`:''}`:' · Waiting for a spin'}`;
+ if(loaded&&mine)game.syncSnake({players:model.players,mine,current,club,slot,turn,done,online,send,text:label});
+}
+function commitSnake(p,slot,key){
+ p.picks[slot]=key;p.last=key;p.count++;
+ model.snake={turn:model.snake.turn+1,club:null,slot:null,skip:[]};
+ if(!currentSnake())for(const player of model.players){if(!player.cpu)continue;player.result=game.evaluate(player.formation,player.picks,{manager:'balanced',january:'keep'})?.result||null;}
+ broadcast();
+}
+function queueCPU(){
+ clearTimeout(cpuTimer);
+ if(role!=='host'||model?.phase!=='draft'||!isSnake())return;
+ const current=currentSnake();if(!current||(current.connected&&!current.cpu))return;
+ const turn=model.snake.turn;
+ cpuTimer=setTimeout(()=>{
+  if(role!=='host'||model?.snake?.turn!==turn||(current.connected&&!current.cpu))return;
+  const pick=game.snakeCPU(model.players,current,turn);
+  if(!pick){status('The chosen squad pool ran out of eligible players. Try a new room with more leagues or seasons.');return;}
+  commitSnake(current,pick.slot,pick.key);
+ },475);
+}
+function snakeAction(p,m){
+ const state=model.snake;if(!state||m.turn!==state.turn||currentSnake()!==p)return;
+ if(m.type==='snake-roll'){
+  if(typeof m.again!=='boolean'||m.again!==(state.club!==null))return;
+  const max=Number(new URLSearchParams(model.rules).get('rerolls'));
+  const slot=m.again?state.slot:m.slot;
+  if(m.again&&p.rerolls>=max)return;
+  const skip=m.again?[...state.skip,state.club]:[], club=game.snakeRoll(model.players,p,slot,state.turn,skip);
+  if(club===null){if(role==='host'&&p.id===myKey)status('No other squad fits this pick. Your re-roll was not spent.');else notify(links.get(p.id),{v:1,type:'notice',text:'No other squad fits this pick. No re-roll spent.'});return;}
+  if(m.again)p.rerolls++;
+  Object.assign(state,{club,slot,skip});broadcast();
+ }else if(state.club!==null&&game.snakePick(model.players,p,state.club,m.slot,m.key,state.slot))commitSnake(p,m.slot,m.key);
+}
 function setProgress(p,m){
- if(model.phase!=='draft'||p.cpu||p.result)return;
- const data=game.evaluate(p.formation,m.picks,m.finish);if(!data||data.count<p.count)return;
+ if(model.phase!=='draft'||p.cpu||p.result?.played===38)return;
+ const day=m.matchday??(m.finish?38:0);
+ if(!Number.isInteger(day)||day<0||day>38||day<(p.result?.played||0)||(day>0)!==!!m.finish)return;
+ if(isSnake()&&(currentSnake()||p.picks.some((v,i)=>!v||v[0]!==m.picks?.[i]?.[0]||v[1]!==m.picks?.[i]?.[1])))return;
+ const data=game.evaluate(p.formation,m.picks,m.finish,day||38);if(!data||data.count<p.count)return;
  for(let i=0;i<11;i++)if(p.picks[i]&&(p.picks[i][0]!==m.picks[i]?.[0]||p.picks[i][1]!==m.picks[i]?.[1]))return;
  const added=m.picks.find((v,i)=>v&&!p.picks[i]);if(added)p.last=added;
  p.picks=m.picks;p.count=data.count;if(data.result)p.result=data.result;broadcast();
@@ -131,6 +186,7 @@ function setProgress(p,m){
 function action(p,m){
  if(!p||!p.connected)return;
  if(m.type==='progress'){setProgress(p,m);return;}
+ if(isSnake()&&model.phase==='draft'&&(m.type==='snake-roll'||m.type==='snake-pick')){snakeAction(p,m);return;}
  if(model.phase!=='lobby')return;
  if(m.type==='ready'&&typeof m.ready==='boolean')p.ready=m.ready;
  else if(m.type==='formation'&&Object.hasOwn(shapes,m.formation)){p.formation=m.formation;p.ready=false;}
@@ -140,14 +196,18 @@ function action(p,m){
 function send(m){if(!online)return;if(role==='host')action(myPlayer(),m);else notify(uplink,{v:1,...m});}
 function startLocal(){
  if(loaded||model.phase!=='draft'||!myPlayer())return;
- loaded=true;game.start(model.rules,myPlayer().formation);$('mates-challenge').hidden=false;$('live-table-jump').hidden=false;
- if(!$('room').hidden){$('room').scrollIntoView({block:'start'});status('Draft is live. Each manager spins and picks on their own device.');}
+ loaded=true;game.start(model.rules,myPlayer().formation);if(isSnake())renderSnake();$('mates-challenge').hidden=false;$('live-table-jump').hidden=false;
+ if(!$('room').hidden){$('room').scrollIntoView({block:'start'});status(isSnake()?'Snake is live. Wait for your turn to spin or pick.':'Draft is live. Each manager spins and picks on their own device.');}
 }
 function begin(){
  if(role!=='host'||model?.phase!=='lobby'||!eligibleStart())return;
- if(!game.canDraft(model.players.map(p=>p.formation))){status('Not enough players for those formations. Try a wider era or more leagues in Edit draft rules.');return;}
- setEdit(false);model.phase='draft';startLocal();
- for(const [i,p] of model.players.entries())if(p.cpu){p.picks=game.cpu(p.formation,i);const evaluation=game.evaluate(p.formation,p.picks,{manager:'balanced',january:'keep'});p.result=evaluation?.result||null;p.count=p.picks.filter(Boolean).length;}
+ const fill=isSnake()?Array.from({length:model.capacity-model.players.length},(_,i)=>person(`auto-${i}`,i+1+model.players.filter(p=>p.cpu).length,myPlayer().formation,true)):[];
+ if(!game.canDraft([...model.players,...fill].map(p=>p.formation),isSnake())){status('Not enough players for those formations. Try a wider era or more leagues in Edit draft rules.');return;}
+ setEdit(false);if(isSnake()){
+  for(const p of fill){let n=1;while(model.players.some(x=>x.name===`CPU ${n}`))n++;p.name=`CPU ${n}`;model.players.push(p);}
+  model.snake={turn:0,club:null,slot:null,skip:[]};
+ }model.phase='draft';startLocal();
+ for(const [i,p] of model.players.entries())if(p.cpu&&!isSnake()){p.picks=game.cpu(p.formation,i);const evaluation=game.evaluate(p.formation,p.picks,{manager:'balanced',january:'keep'});p.result=evaluation?.result||null;p.count=p.picks.filter(Boolean).length;}
  broadcast();
 }
 function hostConnection(c,owner){
@@ -181,7 +241,7 @@ function hostConnection(c,owner){
  c.peerConnection?.addEventListener('connectionstatechange',()=>{if(['closed','failed'].includes(c.peerConnection?.connectionState))departed();});
 }
 function validModel(s){
- return s&&['lobby','draft'].includes(s.phase)&&Number.isInteger(s.capacity)&&s.capacity>=2&&s.capacity<=10&&typeof s.rules==='string'&&s.rules.length<750&&new URLSearchParams(s.rules).get('v')==='3'&&Array.isArray(s.players)&&s.players.length<=s.capacity&&s.players.every(p=>p&&typeof p.id==='string'&&typeof p.name==='string'&&p.name.length<32&&Object.hasOwn(shapes,p.formation)&&Array.isArray(p.picks)&&p.picks.length===11&&Number.isInteger(p.count)&&p.count>=0&&p.count<=11&&(!p.result||['points','gd','gf','wins','rank'].every(k=>Number.isInteger(p.result[k]))));
+ return s&&['lobby','draft'].includes(s.phase)&&Number.isInteger(s.capacity)&&s.capacity>=2&&s.capacity<=10&&['classic','snake'].includes(s.style)&&(s.style!=='snake'||s.phase==='lobby'||s.snake&&Number.isInteger(s.snake.turn)&&s.snake.turn>=0&&s.snake.turn<=110&&(s.snake.club===null||Number.isInteger(s.snake.club)))&&typeof s.rules==='string'&&s.rules.length<750&&new URLSearchParams(s.rules).get('v')==='3'&&Array.isArray(s.players)&&s.players.length<=s.capacity&&s.players.every(p=>p&&typeof p.id==='string'&&typeof p.name==='string'&&p.name.length<32&&Object.hasOwn(shapes,p.formation)&&Array.isArray(p.picks)&&p.picks.length===11&&Number.isInteger(p.count)&&p.count>=0&&p.count<=11&&(!p.result||['points','gd','gf','wins','rank','played'].every(k=>Number.isInteger(p.result[k]))));
 }
 function guestConnection(c,owner){
  uplink=c;
@@ -189,6 +249,7 @@ function guestConnection(c,owner){
  c.on('data',m=>{
   if(owner!==peer||uplink!==c||!m||m.v!==1)return;
   lastHeard=Date.now();
+  if(m.type==='notice'){if(typeof m.text==='string')status(m.text.slice(0,120));return;}
   if(m.type==='ping'){notify(c,{v:1,type:'pong'});return;}
   if(m.type==='closed'){lost('The host ended the live room. You can still use a play-anytime challenge.',false);return;}
   if(m.type==='reject'){lost(typeof m.text==='string'?m.text.slice(0,120):'Couldn’t enter the room.');return;}
@@ -205,11 +266,11 @@ function guestConnection(c,owner){
 function sayGoodbye(){if(role==='host')for(const c of links.values())notify(c,{v:1,type:'closed'});else notify(uplink,{v:1,type:'leave'});}
 function teardown(gracefully=false){
  if(gracefully)sayGoodbye();
- ++ticket;clearTimeout(timer);clearInterval(heartbeat);heartbeat=null;const old=peer;peer=null;uplink=null;links.clear();online=false;connecting=false;
+ ++ticket;clearTimeout(timer);clearTimeout(cpuTimer);clearInterval(heartbeat);heartbeat=null;const old=peer;peer=null;uplink=null;links.clear();online=false;connecting=false;
  if(old&&!old.destroyed){if(gracefully)setTimeout(()=>old.destroy(),250);else old.destroy();}
 }
 function lost(text,canReconnect=true){
- teardown();setEntry();status(text);
+ teardown();setEntry();status(text);if(loaded&&isSnake())renderSnake();
  if(canReconnect&&role==='guest'&&model){$('live-ready').disabled=true;$('live-status').append(' ',button('Reconnect',()=>connect('guest',room,true)));}
 }
 async function connect(kind,code='',retry=false){
@@ -222,7 +283,7 @@ async function connect(kind,code='',retry=false){
   conn.on('open',()=>{
    if(peer!==conn)return;
    if(kind==='host'){
-    clearTimeout(timer);connecting=false;online=true;model={phase:'lobby',capacity:2,players:[person('host',1,game.shape())],rules:currentRules()};
+    clearTimeout(timer);connecting=false;online=true;model={phase:'lobby',style:'classic',capacity:2,players:[person('host',1,game.shape())],rules:currentRules()};
     status('Your room is open. Invite a mate or add a CPU.');render();
    }else guestConnection(conn.connect(prefix+room,{reliable:true,serialization:'json'}),conn);
   });
@@ -251,6 +312,10 @@ $('live-share').onclick=async()=>{
 };
 $('live-ready').onclick=()=>send({type:'ready',ready:!myPlayer()?.ready});
 $('live-start').onclick=begin;
+for(const b of $('live-styles').children)b.onclick=()=>{
+ if(role!=='host'||model?.phase!=='lobby'||model.style===b.dataset.liveStyle)return;
+ model.style=b.dataset.liveStyle;for(const p of model.players)if(!p.cpu)p.ready=false;broadcast();
+};
 $('live-settings').onclick=()=>setEdit(!edit);
 $('live-cpu').onclick=()=>{if(role!=='host'||model?.phase!=='lobby'||model.players.length>=model.capacity)return;let n=1;while(model.players.some(p=>p.name===`CPU ${n}`))n++;model.players.push(person(`cpu-${n}`,n,myPlayer().formation,true));broadcast();};
 for(let n=2;n<=10;n++){const b=button(String(n),()=>{if(model?.phase!=='lobby'||n<model.players.length)return;model.capacity=n;broadcast();});b.dataset.value=n;$('live-seats').append(b);}
