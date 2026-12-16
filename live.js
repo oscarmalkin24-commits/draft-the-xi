@@ -62,7 +62,7 @@ function setEdit(value){
  else $('live-settings').scrollIntoView({block:'nearest'});
 }
 function paintFormation(mine){
- const target=$('live-formations');for(const b of target.children){b.disabled=!online||!mine;b.setAttribute('aria-pressed',b.dataset.liveShape===mine?.formation);}
+ const target=$('live-formations');for(const b of target.children){b.disabled=!online||!mine;b.setAttribute('aria-pressed',b.dataset.liveShape===mine?.formation);}$('live-random-formation').disabled=!online||!mine;
  if(!mine||!Object.hasOwn(shapes,mine.formation))return;
  if($('live-pitch').dataset.formation===mine.formation)return;
  $('live-pitch').dataset.formation=mine.formation;
@@ -323,6 +323,7 @@ $('live-settings').onclick=()=>setEdit(!edit);
 $('live-cpu').onclick=()=>{if(role!=='host'||model?.phase!=='lobby'||model.players.length>=model.capacity)return;let n=1;while(model.players.some(p=>p.name===`CPU ${n}`))n++;model.players.push(person(`cpu-${n}`,n,myPlayer().formation,true));broadcast();};
 for(let n=2;n<=10;n++){const b=button(String(n),()=>{if(model?.phase!=='lobby'||n<model.players.length)return;model.capacity=n;broadcast();});b.dataset.value=n;$('live-seats').append(b);}
 for(const formation of Object.keys(shapes)){const b=button(formation,()=>send({type:'formation',formation}));b.dataset.liveShape=formation;$('live-formations').append(b);}
+$('live-random-formation').onclick=()=>{const mine=myPlayer();if(!online||!mine||model?.phase!=='lobby')return;const choices=Object.keys(shapes).filter(formation=>formation!==mine.formation);send({type:'formation',formation:choices[Math.floor(Math.random()*choices.length)]});};
 $('live-exit').onclick=()=>{if(loaded&&role==='host'&&!confirm('Leaving ends the live room for everyone. Leave the room?'))return;
  const playing=loaded;close();if(playing)$('reset').click();else {for(const id of ['intro','ways','how','setup'])$(id).hidden=false;$('open-live').focus();}
 };

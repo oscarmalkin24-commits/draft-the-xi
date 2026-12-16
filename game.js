@@ -107,6 +107,7 @@ const presets=[['All available',0,years.length-1],['2014–19',0,years.findLastI
 for(const [label,a,b] of presets){const btn=node('button',label);btn.type='button';btn.dataset.era=`${a}-${b}`;btn.onclick=()=>{from=a;to=b;renderSetup();};$('eras').append(btn);}
 for(const id of ['era-from','era-to']){$(id).min=0;$(id).max=years.length-1;$(id).step=1;$(id).oninput=e=>{const n=Number(e.target.value);if(id==='era-from'){from=n;to=Math.max(from,to);}else{to=n;from=Math.min(from,to);}renderSetup();};}
 for(const s of Object.keys(shapes)){const b=node('button',s);b.type='button';b.dataset.formation=s;b.onclick=()=>{shape=s;renderSetup();};$('formation-buttons').append(b);}
+const formationKeys=Object.keys(shapes);$('random-formation').onclick=()=>{let next=shape;while(next===shape)next=formationKeys[Math.floor(Math.random()*formationKeys.length)];shape=next;renderSetup();$('random-formation').focus({preventScroll:true});};
 let eligibleClubs=new Set();
 function findEligible(){
  const data=new Map();for(const c of pool){const id=clubName(c);if(!data.has(id))data.set(id,{years:new Set(),groups:{GK:new Set(),DF:new Set(),MF:new Set(),FW:new Set()}});const d=data.get(id);d.years.add(c[1]);for(const p of c[5])d.groups[p[1]]?.add(p[0]);}
@@ -125,7 +126,7 @@ function renderSetup(){
  for(const b of document.querySelectorAll('[data-setting]')){const k=b.dataset.setting;b.setAttribute('aria-pressed',b.dataset.value===(k==='mode'?mode:cfg[k]));b.disabled=locked;}
  for(const b of $('eras').children){b.setAttribute('aria-pressed',b.dataset.era===`${from}-${to}`);b.disabled=locked;}
  for(const [id,v] of [['era-from',from],['era-to',to]]){$(id).value=v;$(id).setAttribute('aria-valuetext',years[v]);$(id).disabled=locked;}
- for(const b of $('formation-buttons').children){b.setAttribute('aria-pressed',b.dataset.formation===shape);b.disabled=locked;}
+ for(const b of $('formation-buttons').children){b.setAttribute('aria-pressed',b.dataset.formation===shape);b.disabled=locked;}$('random-formation').disabled=locked;
  $('shape-description').textContent=settings.shapes[shape][1];
  const preview=$('formation-preview');preview.replaceChildren(...rows().map(roles=>{const row=node('div',undefined,'row');row.append(...roles.map(r=>node('span',r,`pos ${group(r)}`)));return row;}));
  const available=new Set(pool.map(c=>c[1])).size;

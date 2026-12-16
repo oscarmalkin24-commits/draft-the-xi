@@ -54,3 +54,4 @@ main{max-width:1170px;margin:0 auto;padding:1.3rem 1rem}.intro{text-align:center
 .option .card-position{max-width:5.5rem;white-space:normal;}
 .position-sources{font-size:.7rem;color:var(--muted);margin-top:.35rem;}
 .position-sources a{color:var(--acid);}
+.formation-head{display:flex;justify-content:flex-end;margin-bottom:.35rem}.formation-head button{min-height:36px;padding:.35rem .65rem;font-size:.8rem}
