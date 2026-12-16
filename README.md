@@ -1,6 +1,6 @@
 # Draft the XI
 
-An independent football draft game with 12 leagues. Lock your pool, formation and re-roll budget, then spin club-seasons to build a starting XI. In Squad First mode, choose a player from the draw and place them into an open shirt; in Position First mode, choose the shirt before spinning. Available positions are inferred from broad groups, not exact player-role data. Open `index.html` with its accompanying files to play locally.
+An independent football draft game with 12 leagues. Lock your pool, formation and re-roll budget, then spin club-seasons to build a starting XI. In Squad First mode, choose a player from the draw and pick an available role on the player card or use the pitch; in Position First mode, choose the shirt before spinning. Available positions are inferred from broad groups, not exact player-role data. Open `index.html` with its accompanying files to play locally.
 ## Roster data and attribution
 
 `squads.js` is an adapted subset of [OpenFootballBase-Data, data-1.48.1](https://github.com/florentfougeres/OpenFootballBase-Data/releases/tag/data-1.48.1), with squad information from Wikipedia contributors. The adapted data is available under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Original Wikipedia page/revision links are included alongside each club-season in the data and visible in the game. No club badges, player photos, third-party ratings, or assets from the inspiration game are included.

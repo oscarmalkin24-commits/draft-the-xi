@@ -22,7 +22,7 @@ def share(page):
         return page.locator('.copy-fallback').input_value()
     return page.evaluate('navigator.clipboard.readText()')
 
-def play(page, mode='squad', blind=False, reroll=False, start=True, seeded=False):
+def play(page, mode='squad', blind=False, reroll=False, start=True, seeded=False, inline=False, watch=False):
     if start:
         page.locator('#start').click()
     assert page.locator('.slot').count() == 11
@@ -51,19 +51,25 @@ def play(page, mode='squad', blind=False, reroll=False, start=True, seeded=False
             assert page.locator('#sort option[value=rating]').is_disabled()
         opts.first.click()
         if mode == 'squad':
-            page.locator('.slot:not(:disabled)').first.click()
+            if inline:
+                assert page.locator('.place-role').count() == page.locator('.slot:not(:disabled)').count()
+                assert page.locator('.place-role').first.evaluate('(e) => e===document.activeElement')
+                page.locator('.place-role').first.click()
+            else:
+                page.locator('.slot:not(:disabled)').first.click()
         assert page.locator('#counter').inner_text() == f'{i+1} / 11'
         assert page.locator('.slot.filled .rating').count() == (0 if blind else i+1)
     assert len(set(page.locator('.slot.filled strong').all_text_contents())) == 11
-    page.locator('#sim').click()
+    assert page.locator('#squad-strength').is_hidden() == blind
+    page.locator('#watch-season' if watch else '#sim').click()
     return history
 
 def verify_table(page, teams=20):
     assert page.locator('#fixtures li').count() == 38
-    assert page.locator('tbody tr').count() == teams
-    assert page.locator('tbody tr.your-xi').count() == 1
+    assert page.locator('#league-table tbody tr').count() == teams
+    assert page.locator('#league-table tbody tr.your-xi').count() == 1
     assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
-    for row in page.locator('tbody tr').all():
+    for row in page.locator('#league-table tbody tr').all():
         w,d,l,_,pts = map(int, row.locator('td').all_text_contents()[2:])
         assert w+d+l == 38 and w*3+d == pts
     return page.locator('#fixtures li').all_text_contents()
@@ -96,6 +102,18 @@ with sync_playwright() as p:
         history=play(page,'slot',reroll=True)
         assert all(c=='Premier League' and '2024/25'<=y<='2025/26' for c,_,y in history)
         verify_table(page)
+    for page in (desk,phone):
+        page.goto(url(v='3',seed='47',pool='fff',shape='4-3-3',mode='squad'))
+        play(page,inline=True,watch=True)
+        assert page.locator('#watch-summary strong').all_text_contents() == ['0']*5
+        for week in range(1,39):
+            page.locator('#watch-next').click()
+            if week<38:
+                assert page.locator('#watch-feed li').count() == min(week,3)
+                assert page.locator('#watch-feed li').first.inner_text().startswith(f'{week} ·')
+        verify_table(page)
+        assert page.locator('#season-highlights strong').count()==3
+    print('Inline placement, ratings strip, all 38 matchdays and final highlights checked on desktop and mobile',flush=True)
     desk.goto(url(),wait_until='load')
     forms=desk.locator('[data-formation]').all_text_contents()
     for i,form in enumerate(forms):
