@@ -20,6 +20,7 @@ function schedule(n){
 }
 function simulate(seed,ratings,options={}){
  const setup=random(seed^0x69d3bac3), n=options.seats||20, games=[], frames=options.watch?[]:null;
+ const surprises=options.events||[];
  const teams=names.slice(0,n).map((name,id)=>{
   const a=id?.83+setup()*1.13:ratings.attack,d=id?.71+setup()*1.17:ratings.defence, ai=options.cpu?.[id-1];
   return {id,name:ai?`CPU ${id}`:name,a:ai?.attack??a,d:ai?.defence??d,w:0,drew:0,l:0,gf:0,ga:0,pts:0};
@@ -31,10 +32,12 @@ function simulate(seed,ratings,options={}){
   const home=teams[h],away=teams[a],rng=random(seed^Math.imul(r*10+j+1,0x9e3779b9));
   const rngAway=random(Math.floor(rng()*2**32)^0xc2b2ae35);
   const ourFixture=h===0||a===0, second=games.length>=19;
-  const bonusA=second?(options.january?.attack||0):0, bonusD=second?(options.january?.defence||0):0;
+  const event=ourFixture?surprises.find(e=>games.length+1>=e.round&&games.length+1<e.round+e.length):null;
+  const bonusA=(second?(options.january?.attack||0):0)+(event?.attack||0), bonusD=(second?(options.january?.defence||0):0)+(event?.defence||0);
   const x=poisson(1.49+home.a+(h===0?bonusA:0)-.78*(away.d+(a===0?bonusD:0)),rng),y=poisson(1.18+away.a+(a===0?bonusA:0)-.78*(home.d+(h===0?bonusD:0)),rngAway);
   tally(home,x,y);tally(away,y,x);
   if(ourFixture){const isHome=h===0;const gf=isHome?x:y,ga=isHome?y:x;games.push({round:games.length+1,opponent:isHome?away.name:home.name,home:isHome,gf,ga,result:gf>ga?'W':gf===ga?'D':'L'});
+   if(event)games.at(-1).event={label:event.label,detail:event.detail};
    // Scorers come from their own seeded stream so match scores never shift.
    if(options.scorers&&gf>0){const halves=Array.isArray(options.scorers)?null:options.scorers;const list=((halves?games.length<=19?halves.first:halves.second:options.scorers)||[]).filter(w=>w.w>0);if(list.length){const srng=random((seed^Math.imul(games.length,0x9e3779b9)^0x51ab3d7d)>>>0);const pick=key=>{let total=list.reduce((sum,w)=>sum+(w[key]||0),0),r=srng()*total;for(const w of list){r-=w[key]||0;if(r<=0)return w;}return list.at(-1);};const events=[];for(let i=0;i<gf;i++){const scorer=pick('w');const assist=srng()<.72?pick('a'):null;events.push({name:scorer.name,minute:1+Math.floor(srng()*90),assist:assist&&assist.name!==scorer.name?assist.name:null});}games.at(-1).scorers=events.sort((a,b)=>a.minute-b.minute);}}
    if(frames&&(options.watch===true||games.length===options.watch))frames[games.length-1]=orderTable().map(t=>({...t}));}
@@ -53,5 +56,5 @@ function cup(seed,ratings){
  }
  return results;
 }
-root.XISeason={random,simulate,cup};
+root.XISeason={random,simulate,cup,poisson};
 })(typeof window==='undefined'?module.exports:window);

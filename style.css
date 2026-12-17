@@ -117,3 +117,12 @@ main{max-width:1170px;margin:0 auto;padding:1.3rem 1rem}.intro{text-align:center
 .mp-cards h3{font-size:1.05rem;margin-bottom:.1rem}
 .live-how p{margin-top:.5rem}
 @media(max-width:530px){.odds-row{grid-template-columns:6.2rem 1fr 3.2rem}.january-reel>strong{min-width:5.5rem}}
+
+/* Matchroom update */
+.chem-panel{display:flex;align-items:center;justify-content:space-between;gap:.6rem;padding:.65rem .75rem;margin-top:.6rem;border:1px solid #4b6b58;border-radius:.65rem;background:#1d3028}
+.chem-panel .muted{display:block;font-size:.73rem}.chem-panel meter{width:clamp(3.5rem,24%,7rem);flex-shrink:0;accent-color:var(--acid)}
+.chem-caption,.nationality-caption{color:#cfe995;font-size:.7rem;line-height:1.25}.option-name .nationality-caption{color:#c5d5b3}
+.trophy-dialog{width:min(34rem,calc(100% - 1.5rem));max-height:min(82vh,44rem);max-height:min(82dvh,44rem);overflow:auto;color:var(--ink)}.trophy-dialog::backdrop{background:#080e13c9}
+.trophy-list,.event-list{list-style:none;margin:.65rem 0;padding:0;display:grid;gap:.45rem}.trophy-list li{padding:.55rem .7rem;border:1px solid var(--line);border-radius:.55rem;background:#172126}.trophy-list li[data-state=unlocked]{border-color:#597744;background:#243729}.trophy-list strong,.trophy-list small{display:block}.trophy-list small{color:var(--muted)}
+.event-card,.event-list li{padding:.45rem .7rem;border-left:3px solid #e0bc76;background:#322d23;color:#ffe0a7;border-radius:.25rem}.fixtures .event-line{order:3;flex-basis:100%;font-size:.72rem;color:#ffe0a7}
+#mini-name-form{margin-bottom:.8rem}#mini-name-form input{max-width:100%}#mini-fixtures{margin-top:.65rem}#mini-fixtures li>span{overflow-wrap:anywhere}#mini-table td:nth-child(2){overflow-wrap:anywhere}
